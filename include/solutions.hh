@@ -263,6 +263,19 @@ template <> Solution_t<2025, 9> solve<2025, 9>(std::istream& input);
 template <> Solution_t<2025, 10> solve<2025, 10>(std::istream& input);
 template <> Solution_t<2025, 11> solve<2025, 11>(std::istream& input);
 template <> Solution_t<2025, 12> solve<2025, 12>(std::istream& input);
+
+template <> Solution_t<2026, 1> solve<2026, 1>(std::istream& input);
+template <> Solution_t<2026, 2> solve<2026, 2>(std::istream& input);
+template <> Solution_t<2026, 3> solve<2026, 3>(std::istream& input);
+template <> Solution_t<2026, 4> solve<2026, 4>(std::istream& input);
+template <> Solution_t<2026, 5> solve<2026, 5>(std::istream& input);
+template <> Solution_t<2026, 6> solve<2026, 6>(std::istream& input);
+template <> Solution_t<2026, 7> solve<2026, 7>(std::istream& input);
+template <> Solution_t<2026, 8> solve<2026, 8>(std::istream& input);
+template <> Solution_t<2026, 9> solve<2026, 9>(std::istream& input);
+template <> Solution_t<2026, 10> solve<2026, 10>(std::istream& input);
+template <> Solution_t<2026, 11> solve<2026, 11>(std::istream& input);
+template <> Solution_t<2026, 12> solve<2026, 12>(std::istream& input);
 // NOLINTEND
 
 } // namespace aoc

@@ -14,6 +14,13 @@
 namespace aoc
 {
 
+constexpr inline auto lt = std::less<>{};
+constexpr inline auto gt = std::greater<>{};
+constexpr inline auto plus = std::plus<>{};
+constexpr inline auto times = std::multiplies<>{};
+constexpr inline auto eq = std::equal_to<>{};
+constexpr inline auto toVec = std::ranges::to<std::vector>();
+
 // return positive remainder
 // precondition p > 0
 constexpr inline auto mod(auto n, auto p)
