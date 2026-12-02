@@ -177,7 +177,7 @@ int main(int argc, char* argv[])
     };
 
     // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers)
-    for (size_t year : {2015UL, 2016UL, 2017UL, 2018UL, 2024UL, 2025UL})
+    for (size_t year : {2015UL, 2016UL, 2017UL, 2018UL, 2024UL, 2025UL, 2026UL})
     {
         runYear(year, [&](size_t y, size_t d) { processDay(record, y, d, root, answers, stats); });
     }

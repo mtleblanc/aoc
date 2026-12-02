@@ -11,8 +11,7 @@ using SolverFn = std::pair<std::string, std::string> (*)(std::istream&);
 
 constexpr size_t NUM_DAYS = 25;
 
-template <size_t Y, size_t D>
-std::pair<std::string, std::string> doSolve(std::istream& is)
+template <size_t Y, size_t D> std::pair<std::string, std::string> doSolve(std::istream& is)
 {
     auto sol = aoc::solve<Y, D>(is);
     std::ostringstream p1;
@@ -29,8 +28,7 @@ std::array<SolverFn, sizeof...(Ds)> makeDayTable(std::index_sequence<Ds...> /*un
     return {doSolve<Y, Ds + 1>...};
 }
 
-template <size_t Y>
-const std::array<SolverFn, NUM_DAYS>& dayTable()
+template <size_t Y> const std::array<SolverFn, NUM_DAYS>& dayTable()
 {
     static const auto table = makeDayTable<Y>(std::make_index_sequence<NUM_DAYS>{});
     return table;
@@ -51,14 +49,23 @@ std::pair<std::string, std::string> runSolver(size_t year, size_t day, std::istr
     // NOLINTBEGIN
     switch (year)
     {
-    case 2015: return dayTable<2015>()[day - 1](input);
-    case 2016: return dayTable<2016>()[day - 1](input);
-    case 2017: return dayTable<2017>()[day - 1](input);
-    case 2018: return dayTable<2018>()[day - 1](input);
-    case 2024: return dayTable<2024>()[day - 1](input);
-    case 2025: return dayTable<2025>()[day - 1](input);
+    case 2015:
+        return dayTable<2015>()[day - 1](input);
+    case 2016:
+        return dayTable<2016>()[day - 1](input);
+    case 2017:
+        return dayTable<2017>()[day - 1](input);
+    case 2018:
+        return dayTable<2018>()[day - 1](input);
+    case 2024:
+        return dayTable<2024>()[day - 1](input);
+    case 2025:
+        return dayTable<2025>()[day - 1](input);
+    case 2026:
+        return dayTable<2026>()[day - 1](input);
     // NOLINTEND
-    default: return {"", ""};
+    default:
+        return {"", ""};
     }
 }
 
