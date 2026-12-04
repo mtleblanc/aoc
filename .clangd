@@ -2,3 +2,6 @@ Diagnostics:
   Includes:
     IgnoreHeader:
       - ctll/.*
+InlayHints:
+  Enabled: Yes
+  DeducedTypes: Yes
