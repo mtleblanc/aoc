@@ -1,6 +1,7 @@
 #include "aoc.hh"
 #include "util.hh"
 #include <algorithm>
+#include <functional>
 #include <ranges>
 
 /* https://adventofcode.com/2026/day/4
@@ -13,19 +14,16 @@ using Solution = Solution_t<YEAR, DAY>;
 namespace
 {
 
-constexpr auto isValidLengthFor(std::string_view code)
+constexpr auto isValidLengthFor(std::string_view code, int len)
 {
     using namespace std::views;
-    return [=](auto len)
-    {
-        auto nonWildsInStride = [=](auto offset)
-        { return code | drop(offset) | stride(len) | filter([](auto c) { return c != '?'; }); };
+    auto nonWildsInStride = [=](auto offset)
+    { return code | drop(offset) | stride(len) | filter([](auto c) { return c != '?'; }); };
 
-        auto allSame = [](auto cs)
-        { return std::ranges::adjacent_find(cs, std::ranges::not_equal_to{}) == cs.end(); };
+    auto allSame = [](auto cs)
+    { return std::ranges::adjacent_find(cs, std::ranges::not_equal_to{}) == cs.end(); };
 
-        return std::ranges::all_of(iota(0, len) | transform(nonWildsInStride), allSame);
-    };
+    return std::ranges::all_of(iota(0, len) | transform(nonWildsInStride), allSame);
 }
 
 constexpr auto minCode(std::string_view code) -> int
@@ -34,7 +32,7 @@ constexpr auto minCode(std::string_view code) -> int
     // *iota(1,n).end() is well defined and equal to n, so we could remove the +1 and save the check
     // there, but the savings are minimal and dereferencing end() is fragile and bad practice
     return *std::ranges::find_if(std::views::iota(1, static_cast<int>(code.size()) + 1),
-                                 isValidLengthFor(code));
+                                 std::bind_front(isValidLengthFor, code));
 }
 
 } // namespace
