@@ -1,13 +1,10 @@
 #include "aoc.hh"
-#include "util.hh"
-#include <algorithm>
-#include <cmath>
-#include <functional>
+#include <bitset>
 #include <ranges>
 #include <scn/ranges.h>
 #include <scn/scan.h>
-#include <set>
 #include <stdexcept>
+#include <utility>
 
 /* https://adventofcode.com/2026/day/5
  */
@@ -23,6 +20,7 @@ namespace
 constexpr auto DECIMAL = 10;
 constexpr auto OCTAL = 8;
 constexpr auto MAX_VAL = 9999;
+constexpr auto PART1_PRESSES = 3;
 
 struct Op
 {
@@ -135,30 +133,41 @@ template <> Solution solve<YEAR, DAY>(std::istream& input)
     auto ops = parseButtons(slurp(input));
     auto sol = Solution{};
 
-    auto seen = std::set<int>{0};
-    auto frontier = std::set<int>{0};
-    auto iterCount = 0;
-    while (!frontier.empty() || iterCount < 3)
-    {
-        frontier = std::views::cartesian_product(ops, frontier) |
-                   std::views::transform(
-                       [](const auto& tup)
-                       {
-                           auto&& [op, v] = tup;
-                           return op(v);
-                       }) |
-                   std::views::filter([&](auto v) { return v <= MAX_VAL && !seen.contains(v); }) |
-                   std::ranges::to<std::set>();
+    auto seen = std::bitset<MAX_VAL + 1>{};
+    seen.set(0);
+    auto frontier = std::vector<int>{0};
+    auto total = 0;
 
-        seen.insert(frontier.begin(), frontier.end());
-        if (++iterCount == 3)
+    // for part 1, there isn't a MAX_VAL limitation, but the input does not allow reaching
+    // it in 3 iterations, so we can get part 1 on the way to part 2, as long as we keep track of
+    // the depth.  We could do a bfs using a deque and mark the start of each level, but it's
+    // simpler just to build a new frontier in levels
+    auto nextFrontier = std::vector<int>{};
+    auto iterations = 0;
+    while (!frontier.empty() || iterations < PART1_PRESSES)
+    {
+        for (auto val : frontier)
         {
-            // part1 doesn't have the MAX_VAL limitation, but on the given input it's not possible
-            // to exceed it in 3 operations, so we can just grab part 1 while doing part 2
-            sol.part1 = std::ranges::fold_left(seen, 0, plus);
+            for (const auto& op : ops)
+            {
+                auto nextVal = op(val);
+                if (nextVal > MAX_VAL || seen.test(nextVal))
+                {
+                    continue;
+                }
+                seen.set(nextVal);
+                total += nextVal;
+                nextFrontier.push_back(nextVal);
+            }
+        }
+        std::swap(nextFrontier, frontier);
+        nextFrontier.clear();
+        if (++iterations == PART1_PRESSES)
+        {
+            sol.part1 = total;
         }
     }
-    sol.part2 = std::ranges::fold_left(seen, 0, plus);
+    sol.part2 = total;
     return sol;
 }
 } // namespace aoc
