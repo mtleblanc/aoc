@@ -69,30 +69,6 @@ auto parseConnection(std::string_view input, std::vector<Light>& connections)
     }
 }
 
-constexpr auto operator*(int k, std::pair<int, int> v)
-{
-    return std::make_pair(k * v.first, k * v.second);
-}
-
-constexpr auto linearCombination(auto&& coeffs, auto&& vectors)
-{
-    using ret = decltype(coeffs.front() * vectors.front());
-    return std::ranges::fold_left(std::views::zip(std::forward<decltype(coeffs)>(coeffs),
-                                                  std::forward<decltype(vectors)>(vectors)) |
-                                      std::views::transform(
-                                          [](auto&& t)
-                                          {
-                                              auto&& [c, v] = t;
-                                              return c * v;
-                                          }),
-                                  ret{}, [](auto l, auto r) { return l + r; });
-}
-
-constexpr auto cross(std::pair<int, int> lhs, std::pair<int, int> rhs)
-{
-    return lhs.first * rhs.second - lhs.second * rhs.first;
-}
-
 constexpr auto barycentric(auto&& coords, std::pair<int, int> p)
 {
     if (coords.size() != 3)
@@ -107,7 +83,7 @@ constexpr auto barycentric(auto&& coords, std::pair<int, int> p)
     auto b = cross(up, uw);
     auto c = -cross(up, uv);
     auto a = denom - b - c;
-    return std::array<int, 4>{a, b, c, denom};
+    return std::make_pair(std::array<int, 3>{a, b, c}, denom);
 }
 
 constexpr auto byLevelBfs(std::span<Light> nodes, auto start, auto&& visit)
@@ -200,16 +176,15 @@ template <> Solution solve<YEAR, DAY>(std::istream& input)
     sol.part1 =
         std::format("{}", std::distance(lights.begin(), std::ranges::find_if(lights, isCentre)));
 
-    auto givenLightsLocalCoords =
-        GivenLights | std::views::transform([&](const auto& l) { return *lights[l.id].coords; }) |
-        toVec;
-    auto targetLocalCoords = *lights[TargetLight].coords;
+    auto givenCoords = GivenLights |
+                       std::views::transform([&](const auto& l) { return *lights[l.id].coords; }) |
+                       toVec;
 
-    auto b = barycentric(givenLightsLocalCoords, targetLocalCoords);
-    auto denom = b[3];
+    auto [coeffs, denom] = barycentric(givenCoords, *lights[TargetLight].coords);
 
     auto [xscaled, yscaled] = linearCombination(
-        b, GivenLights | std::views::transform([](const auto& l) { return l.coords; }));
+        coeffs, GivenLights | std::views::transform([](const auto& l) { return l.coords; }),
+        std::make_pair(0, 0));
     assert(xscaled % denom == 0);
     assert(yscaled % denom == 0);
     sol.part2 = std::format("{},{}", xscaled / denom, yscaled / denom);

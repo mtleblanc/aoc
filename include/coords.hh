@@ -2,6 +2,8 @@
 #include <algorithm>
 #include <ranges>
 
+#define FWD(x) std::forward<decltype(x)>(x)
+
 namespace aoc
 {
 [[maybe_unused]] constexpr auto DIRS9 =
@@ -57,4 +59,36 @@ template <TupleLike<2> T, TupleLike<2> U> constexpr T operator-(T l, U r)
 {
     return l -= r;
 }
+
+// bit awkward, v *= c == c*v, writing multiplication by a constant on left
+template <TupleLike<2> T, std::integral K> constexpr T& operator*=(T& r, K l)
+{
+    std::get<0>(r) *= l;
+    std::get<1>(r) *= l;
+    return r;
+}
+
+template <TupleLike<2> T, std::integral K> constexpr T operator*(K l, T r)
+{
+    return r *= l;
+}
+
+template <TupleLike<2> T, TupleLike<2> U> constexpr decltype(auto) operator*(T l, U r)
+{
+    return std::get<0>(l) * std::get<0>(r) + std::get<1>(l) * std::get<1>(r);
+}
+
+template <TupleLike<2> T, TupleLike<2> U> constexpr decltype(auto) cross(T l, U r)
+{
+    return std::get<0>(l) * std::get<1>(r) - std::get<1>(l) * std::get<0>(r);
+}
+
+constexpr auto linearCombination(auto&& coeffs, auto&& vectors, auto&& zero)
+{
+    return std::ranges::fold_left(std::views::zip_transform([](auto&& c, auto&& v)
+                                                            { return FWD(c) * FWD(v); },
+                                                            FWD(coeffs), FWD(vectors)),
+                                  FWD(zero), [](auto&& l, auto&& r) { return FWD(l) + FWD(r); });
+}
+
 } // namespace aoc
