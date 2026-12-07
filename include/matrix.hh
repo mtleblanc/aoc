@@ -1,6 +1,7 @@
 #pragma once
 #include <iomanip>
 #include <iostream>
+#include <vector>
 
 template <typename T = float> struct Matrix
 {

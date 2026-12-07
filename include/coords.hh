@@ -34,7 +34,7 @@ template <auto f> consteval auto filter()
                                                }>();
 
 template <typename T, size_t N>
-concept TupleLike = requires { requires std::tuple_size<T>::value == N; };
+concept TupleLike = requires { requires std::tuple_size_v<T> == N; };
 
 template <TupleLike<2> T, TupleLike<2> U> constexpr T& operator+=(T& l, U r)
 {
@@ -73,12 +73,24 @@ template <TupleLike<2> T, std::integral K> constexpr T operator*(K l, T r)
     return r *= l;
 }
 
-template <TupleLike<2> T, TupleLike<2> U> constexpr decltype(auto) operator*(T l, U r)
+template <TupleLike<2> T, std::integral K> constexpr T& operator/=(T& r, K l)
+{
+    std::get<0>(r) /= l;
+    std::get<1>(r) /= l;
+    return r;
+}
+
+template <TupleLike<2> T, std::integral K> constexpr T operator/(T r, K l)
+{
+    return r /= l;
+}
+
+template <TupleLike<2> T, TupleLike<2> U> constexpr auto dot(T l, U r)
 {
     return std::get<0>(l) * std::get<0>(r) + std::get<1>(l) * std::get<1>(r);
 }
 
-template <TupleLike<2> T, TupleLike<2> U> constexpr decltype(auto) cross(T l, U r)
+template <TupleLike<2> T, TupleLike<2> U> constexpr auto cross(T l, U r)
 {
     return std::get<0>(l) * std::get<1>(r) - std::get<1>(l) * std::get<0>(r);
 }
