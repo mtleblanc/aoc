@@ -18,26 +18,38 @@ using Solution = Solution_t<YEAR, DAY>;
 
 namespace
 {
-constexpr auto indices(long off, long n, long i)
-{
-    auto src = n - 1 + i;
-    auto dst = off + n * (n + 1) / 2 - i - 1;
-    return std::make_pair(src, dst);
-}
 
+// with n >= 1, 0 < i < n, password[n+i-1] == password[off + n*(n+1)/2 - i - 1]
 constexpr auto cameFrom(long off, long dst)
 {
-    auto addedChars = dst - off + 1;
-    auto n = static_cast<long>(std::sqrt(2 * addedChars));
-    while (n * (n + 1) / 2 < addedChars)
+    auto target = dst - off + 1;
+    // solve target = n*(n+1)/2 - i with 0 <= i < n
+    // n*(n+1)/2 >= target
+    // n*(n+1) >= 2*target
+    // (n+1)^2 > 2*target
+    // n > sqrt(2*target) - 1
+    //
+    // n*(n+1)/2 - n < target
+    // n*(n-1)/2 < target
+    // n*(n-1) < 2*target
+    // (n-1)^2 < 2*target (assuming n > 0)
+    // n-1 < sqrt(2*target)
+    // n < sqrt(2*target) + 1
+    //
+    // unless 2*target is a perfect square, this makes the candidates
+    // n == floor(sqrt(2*target))
+    // n == floor(sqrt(2*target)) + 1
+    //
+    // if 2*target is a perfect square, say m^2, we can check directly that
+    // m*(m+1)/2 - m/2 == target, so n == m == sqrt(2*target)
+    auto n = static_cast<long>(std::sqrt(2 * target));
+    if (n * (n + 1) / 2 < target)
     {
         ++n;
     }
-    while (n * (n + 1) / 2 - addedChars > n)
-    {
-        --n;
-    }
-    return std::make_pair(n, n * (n + 1) / 2 - addedChars);
+    assert(n * (n - 1) / 2 < target);
+    assert(n * (n + 1) / 2 >= target);
+    return (n - 1 + n * (n + 1) / 2 - target);
 }
 
 constexpr auto charAt(std::string_view orig, long dst)
@@ -46,53 +58,25 @@ constexpr auto charAt(std::string_view orig, long dst)
     {
         return orig[dst];
     }
-    auto [n, i] = cameFrom(std::ssize(orig), dst);
-    return charAt(orig, n - 1 + i);
+    return charAt(orig, cameFrom(std::ssize(orig), dst));
 }
 
 } // namespace
 
 template <> Solution solve<YEAR, DAY>(std::istream& input)
 {
-    constexpr auto part2Offset = 100'000'000'000'000;
+    constexpr auto P2Offset = 100'000'000'000'000;
     auto sol = Solution{};
     auto lines = readAllLines(input);
     auto seed = ctre::match<R"(Seed: (\w+))">(lines[0]).get<1>().to_string();
-    auto start = ctre::match<R"(Password start: (\d+))">(lines[1]).get<1>().to_number();
+    auto start = ctre::match<R"(Password start: (\d+))">(lines[1]).get<1>().to_number() - 1;
     auto len = ctre::match<R"(Password length: (\d+))">(lines[2]).get<1>().to_number();
-    // auto seed = std::string{"abcde"};
-    // auto len = 8;
-    // auto start = 60;
 
-    auto password = seed;
-    for (auto n = 1; std::ssize(password) < start + len; ++n)
+    for (auto i : std::views::iota(start, start + len))
     {
-        password.append_range(password | std::views::drop(n - 1) | std::views::take(n) |
-                              std::views::reverse);
+        sol.part1.push_back(charAt(seed, i));
     }
-    bool done = false;
-    for (auto n = 1; !done; ++n)
-    {
-        for (auto i = 0; i < n; ++i)
-        {
-            auto [src, dst] = indices(std::ssize(seed), n, i);
-            if (dst >= std::ssize(password))
-            {
-                done = true;
-                break;
-            }
-            assert(password[src] == password[dst]);
-            [[maybe_unused]] auto [nn, ii] = cameFrom(std::ssize(seed), dst);
-            assert(nn == n && ii == i);
-        }
-    }
-    for (auto i = 0; i < std::ssize(password); ++i)
-    {
-        assert(charAt(password, i) == password[i]);
-    }
-
-    sol.part1 = password.substr(start - 1, len);
-    for (auto i : std::views::iota(part2Offset + start - 1, part2Offset + start + len - 1))
+    for (auto i : std::views::iota(P2Offset + start, P2Offset + start + len))
     {
         sol.part2.push_back(charAt(seed, i));
     }
