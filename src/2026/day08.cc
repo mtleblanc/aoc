@@ -5,81 +5,97 @@
 #include <ranges>
 
 /* https://adventofcode.com/2026/day/8
+ *
+ * NB: The problem uses 1-based indices, but the solution uses 0-based for simplified equations
  */
 namespace aoc
 {
-constexpr size_t YEAR = 2026;
-constexpr size_t DAY = 8;
-template <> struct SolutionType<YEAR, DAY>
+constexpr size_t Y = 2026;
+constexpr size_t D = 8;
+template <> struct SolutionType<Y, D>
 {
     using type = StringSolution;
 };
-using Solution = Solution_t<YEAR, DAY>;
+using Solution = Solution_t<Y, D>;
 
 namespace
 {
 
-// with n >= 1, 0 < i < n, password[n+i-1] == password[off + n*(n+1)/2 - i - 1]
-constexpr auto cameFrom(long off, long dst)
+/**
+ * Returns largest n such that n*(n+1)/2 <= t
+ */
+constexpr auto triangularRoot(long t)
 {
-    auto target = dst - off + 1;
-    // solve target = n*(n+1)/2 - i with 0 <= i < n
-    // n*(n+1)/2 >= target
-    // n*(n+1) >= 2*target
-    // (n+1)^2 > 2*target
-    // n > sqrt(2*target) - 1
-    //
-    // n*(n+1)/2 - n < target
-    // n*(n-1)/2 < target
-    // n*(n-1) < 2*target
-    // (n-1)^2 < 2*target (assuming n > 0)
-    // n-1 < sqrt(2*target)
-    // n < sqrt(2*target) + 1
-    //
-    // unless 2*target is a perfect square, this makes the candidates
-    // n == floor(sqrt(2*target))
-    // n == floor(sqrt(2*target)) + 1
-    //
-    // if 2*target is a perfect square, say m^2, we can check directly that
-    // m*(m+1)/2 - m/2 == target, so n == m == sqrt(2*target)
-    auto n = static_cast<long>(std::sqrt(2 * target));
-    if (n * (n + 1) / 2 < target)
+    if consteval
     {
-        ++n;
+        auto hi = t;
+        auto lo = 0L;
+        while (hi > lo)
+        {
+            auto mid = (hi + lo + 1) / 2;
+            if (mid + 1 <= 2 * t / mid)
+            {
+                lo = mid;
+            }
+            else
+            {
+                hi = mid - 1;
+            }
+        }
+        return lo;
     }
-    assert(n * (n - 1) / 2 < target);
-    assert(n * (n + 1) / 2 >= target);
-    return (n - 1 + n * (n + 1) / 2 - target);
+    else
+    {
+        // Completing the square, n*(n+1)/2 <= t <=> (2n+1)^2 <= 8t+1
+        // NB this is only precise to 53 bits, 100T from the problem is fine, but could fail at 1Q
+        // NOLINTNEXTLINE
+        return static_cast<long>((std::sqrt(8. * t + 1) - 1) / 2);
+    }
 }
 
-constexpr auto charAt(std::string_view orig, long dst)
+/**
+ * Computes the orignal index used for the gth generated character
+ * password[seedLength + g] == password[source(g)]
+ */
+constexpr auto source(long g)
 {
-    if (dst < std::ssize(orig))
+    // in step n, n+1 characters are generated, so there have been T(n) previously generated numbers
+    auto n = triangularRoot(g);
+    // the ith generated character in step n is password[2*n - i]
+    // i = g - triangular(n)
+    // 2*n - i == 2*n - g + n*(n+1)/2 == n*(n+5)/2 - g
+    // NOLINTNEXTLINE
+    return n * (n + 5) / 2 - g;
+}
+
+constexpr auto originalIndex(long seedLength, long dst)
+{
+    assert(seedLength > 1);
+    while (dst >= seedLength)
     {
-        return orig[dst];
+        dst = source(dst - seedLength);
     }
-    return charAt(orig, cameFrom(std::ssize(orig), dst));
+    return dst;
+}
+
+constexpr auto password(std::string_view seed, long start, long length)
+{
+    return std::views::iota(start, start + length) |
+           std::views::transform([=](auto dst)
+                                 { return seed[originalIndex(std::ssize(seed), dst)]; }) |
+           std::ranges::to<std::string>();
 }
 
 } // namespace
 
-template <> Solution solve<YEAR, DAY>(std::istream& input)
+template <> Solution solve<Y, D>(std::istream& input)
 {
     constexpr auto P2Offset = 100'000'000'000'000;
-    auto sol = Solution{};
     auto lines = readAllLines(input);
     auto seed = ctre::match<R"(Seed: (\w+))">(lines[0]).get<1>().to_string();
     auto start = ctre::match<R"(Password start: (\d+))">(lines[1]).get<1>().to_number() - 1;
     auto len = ctre::match<R"(Password length: (\d+))">(lines[2]).get<1>().to_number();
 
-    for (auto i : std::views::iota(start, start + len))
-    {
-        sol.part1.push_back(charAt(seed, i));
-    }
-    for (auto i : std::views::iota(P2Offset + start, P2Offset + start + len))
-    {
-        sol.part2.push_back(charAt(seed, i));
-    }
-    return sol;
+    return {password(seed, start, len), password(seed, start + P2Offset, len)};
 }
 } // namespace aoc
