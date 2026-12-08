@@ -120,6 +120,11 @@ template <> struct SolutionType<2026, 7>
     using type = StringSolution;
 };
 
+template <> struct SolutionType<2026, 8>
+{
+    using type = StringSolution;
+};
+
 template <size_t Y, size_t D> struct IsSlow : std::false_type
 {
 };
