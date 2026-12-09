@@ -38,6 +38,11 @@ template <size_t D> struct SolutionType<2025, D>
 {
     using type = SsizeSolution;
 };
+
+template <size_t D> struct SolutionType<2026, D>
+{
+    using type = LongSolution;
+};
 // NOLINTEND
 
 template <size_t Y, size_t D> using Solution_t = typename SolutionType<Y, D>::type;
