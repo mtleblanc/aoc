@@ -1,5 +1,4 @@
 #include "aoc.hh"
-#include "coords.hh"
 #include "util.hh"
 #include <algorithm>
 #include <bitset>
@@ -108,49 +107,23 @@ constexpr auto cost(int x, int y, Trace t) -> long
     std::unreachable();
 }
 
-constexpr auto charFromTrace(Trace t)
-{
-
-    using enum Trace;
-    switch (t)
-    {
-    case Ul:
-        return 'J';
-    case Ud:
-        return '|';
-    case Ur:
-        return 'L';
-    case Ld:
-        return '7';
-    case Lr:
-        return '-';
-    case Dr:
-        return 'F';
-    case Obstruction:
-        return '#';
-    case Unknown:
-        return '.';
-    }
-    std::unreachable();
-}
-
-constexpr auto dirsFrom(Trace t) -> std::vector<std::pair<int, int>>
+constexpr auto dirsFrom(Trace t) -> std::array<std::pair<int, int>, 2>
 {
     using enum Trace;
     switch (t)
     {
     case Ul:
-        return {{-1, 0}, {0, -1}};
+        return {{{-1, 0}, {0, -1}}};
     case Ud:
-        return {{-1, 0}, {1, 0}};
+        return {{{-1, 0}, {1, 0}}};
     case Ur:
-        return {{-1, 0}, {0, 1}};
+        return {{{-1, 0}, {0, 1}}};
     case Ld:
-        return {{0, -1}, {1, 0}};
+        return {{{0, -1}, {1, 0}}};
     case Lr:
-        return {{0, -1}, {0, 1}};
+        return {{{0, -1}, {0, 1}}};
     case Dr:
-        return {{1, 0}, {0, 1}};
+        return {{{1, 0}, {0, 1}}};
     case Obstruction:
     case Unknown:
         return {};
@@ -158,18 +131,24 @@ constexpr auto dirsFrom(Trace t) -> std::vector<std::pair<int, int>>
     std::unreachable();
 }
 
+struct Grid;
+
 struct GridLocation
 {
-    Trace trace;
+    Trace trace = Trace::Unknown;
     std::bitset<N> possibilities;
+    std::pair<int, int> groupRep;
+    std::pair<int, int> loc;
 
-    GridLocation(char c) : trace(traceFromChar(c))
+    GridLocation(char c)
     {
-        if (trace == Trace::Obstruction)
+        auto t = traceFromChar(c);
+        if (t == Trace::Obstruction)
         {
+            trace = t;
             return;
         }
-        if (trace == Trace::Unknown)
+        if (t == Trace::Unknown)
         {
             // a bit annoying, but it's convenient to have a bit for Obstruction for the update
             // neighbors function, but we don't want it set
@@ -177,8 +156,11 @@ struct GridLocation
             possibilities.reset(static_cast<unsigned long>(Trace::Obstruction));
             return;
         }
-        possibilities.set(static_cast<size_t>(trace));
+        possibilities.set(static_cast<size_t>(t));
     }
+
+    bool setTrace(Grid& grid);
+    std::pair<int, int> rep(Grid& grid);
 };
 
 constexpr auto coordsFor(long h, long w)
@@ -195,44 +177,30 @@ auto parseGrid(const std::vector<std::string>& input)
                    return line | std::views::transform([](auto c) { return GridLocation{c}; }) |
                           toVec;
                }) |
-           toVec;
-}
-
-constexpr auto countObstructions(const std::vector<std::vector<GridLocation>>& grid)
-{
-    return std::ranges::count_if(grid | std::views::join,
-                                 [](const auto& gl) { return gl.trace == Trace::Obstruction; });
+           std::views::join | toVec;
 }
 
 struct Grid
 {
-    std::vector<std::vector<GridLocation>> grid;
+    std::vector<GridLocation> grid;
     long h;
     long w;
-    decltype(coordsFor(0, 0)) coords;
-    long obstrucitonCount;
 
     Grid(const std::vector<std::string>& input)
-        : grid{parseGrid(input)}, h{std::ssize(grid)}, w{std::ssize(grid.front())},
-          coords{coordsFor(h, w)}, obstrucitonCount{countObstructions(grid)}
+        : grid{parseGrid(input)}, h{std::ssize(input)}, w{std::ssize(input.front())}
     {
+        for (auto yx : coordsFor(h, w))
+        {
+            operator[](yx).loc = yx;
+            operator[](yx).groupRep = yx;
+        }
     }
 
-    // auto print()
-    // {
-    //     for (const auto& row : grid)
-    //     {
-    //         std::println("{}", row |
-    //                                std::views::transform([](const auto& cell)
-    //                                                      { return charFromTrace(cell.trace); }) |
-    //                                std::ranges::to<std::string>());
-    //     }
-    // }
-
-    auto updateNeighbors(long y, long x)
+    auto updateNeighbors(std::pair<int, int> loc)
     {
         using enum Trace;
-        const auto& cell = grid[y][x];
+        const auto& cell = operator[](loc);
+        auto [y, x] = loc;
         if (cell.trace == Unknown)
         {
             return;
@@ -240,64 +208,55 @@ struct Grid
         const auto pos = static_cast<unsigned long>(cell.trace);
         if (x > 0)
         {
-            grid[y][x - 1].possibilities &= GoesLeft.test(pos) ? GoesRight : ~GoesRight;
+            operator[]({y, x - 1}).possibilities &= GoesLeft.test(pos) ? GoesRight : ~GoesRight;
         }
         if (x < w - 1)
         {
-            grid[y][x + 1].possibilities &= GoesRight.test(pos) ? GoesLeft : ~GoesLeft;
+            operator[]({y, x + 1}).possibilities &= GoesRight.test(pos) ? GoesLeft : ~GoesLeft;
         }
         if (y > 0)
         {
-            grid[y - 1][x].possibilities &= GoesUp.test(pos) ? GoesDown : ~GoesDown;
+            operator[]({y - 1, x}).possibilities &= GoesUp.test(pos) ? GoesDown : ~GoesDown;
         }
         if (y < h - 1)
         {
-            grid[y + 1][x].possibilities &= GoesDown.test(pos) ? GoesUp : ~GoesUp;
+            operator[]({y + 1, x}).possibilities &= GoesDown.test(pos) ? GoesUp : ~GoesUp;
         }
     };
 
     auto initialPrune()
     {
-
-        for (auto& row : grid)
+        for (auto x = 0; x < w; ++x)
         {
-            row.front().possibilities &= ~GoesLeft;
-            row.back().possibilities &= ~GoesRight;
+            operator[]({0, x}).possibilities &= ~GoesUp;
+            operator[]({h - 1, x}).possibilities &= ~GoesDown;
+        }
+        for (auto y = 0; y < w; ++y)
+        {
+            operator[]({y, 0}).possibilities &= ~GoesLeft;
+            operator[]({y, w - 1}).possibilities &= ~GoesRight;
         }
 
-        for (auto& v : grid.front())
+        for (auto& cell : grid)
         {
-            v.possibilities &= ~GoesUp;
-        }
-
-        for (auto& v : grid.back())
-        {
-            v.possibilities &= ~GoesDown;
-        }
-
-        for (auto [y, x] : coords)
-        {
-            updateNeighbors(y, x);
+            cell.setTrace(*this);
         }
     }
 
-    auto fillForced(bool checkValidity = false)
+    auto fillForced()
     {
         auto updated = true;
         while (updated)
         {
             updated = false;
-            for (auto [y, x] : coords)
+            for (auto& cell : grid)
             {
-                auto& cell = grid[y][x];
                 if (cell.trace == Trace::Unknown && cell.possibilities.count() == 1)
                 {
-                    cell.trace = traceFor(cell.possibilities.to_ulong());
-                    if (checkValidity && !isValidAt(y, x))
+                    if (!cell.setTrace(*this))
                     {
                         return false;
                     }
-                    updateNeighbors(y, x);
                     updated = true;
                 }
             }
@@ -307,70 +266,30 @@ struct Grid
 
     auto totalCost()
     {
-        return std::ranges::fold_left(coords | std::views::transform(
-                                                   [&](auto yx)
-                                                   {
-                                                       auto [y, x] = yx;
-                                                       return cost(x, y, grid[y][x].trace);
-                                                   }),
+        return std::ranges::fold_left(grid | std::views::transform(
+                                                 [](auto& cell)
+                                                 {
+                                                     auto [y, x] = cell.loc;
+                                                     return cost(x, y, cell.trace);
+                                                 }),
                                       0L, plus);
     }
 
-    auto isValidAt(long y, long x) -> bool
+    auto operator[](std::pair<int, int> yx) -> GridLocation&
     {
-        using enum Trace;
-        auto& cur = grid[y][x];
-        if (cur.trace == Unknown || cur.trace == Obstruction)
-        {
-            return true;
-        }
-        auto step = dirsFrom(cur.trace).front();
-        auto cy = y + step.first;
-        auto cx = x + step.second;
-        auto seen = std::set<std::pair<int, int>>{};
-        seen.insert(std::make_pair(y, x));
-        while (!seen.contains(std::make_pair(cy, cx)))
-        {
-            seen.insert(std::make_pair(cy, cx));
-            if (grid[cy][cx].trace == Trace::Unknown)
-            {
-                return true;
-            }
-            auto nextDirs = dirsFrom(grid[cy][cx].trace);
-            assert(nextDirs.size() == 2);
-            if (nextDirs.back() == -1 * step)
-            {
-                nextDirs.pop_back();
-            }
-            step = nextDirs.back();
-
-            cy += step.first;
-            cx += step.second;
-        }
-        return std::ranges::all_of(coords,
-                                   [&](const auto& coords)
-                                   {
-                                       auto [y, x] = coords;
-                                       return seen.contains(coords) ||
-                                              grid[y][x].trace == Trace::Obstruction;
-                                   });
+        auto [y, x] = yx;
+        return grid[y * w + x];
     }
 
     auto fillSpeculative()
     {
-        auto unknownCoords = coords | std::views::filter(
-                                          [&](auto yx)
-                                          {
-                                              auto [y, x] = yx;
-                                              return grid[y][x].trace == Trace::Unknown;
-                                          });
-        auto it = unknownCoords.begin();
-        if (it == unknownCoords.end())
+        auto unknownCoords =
+            grid | std::views::filter([](auto& cell) { return cell.trace == Trace::Unknown; });
+        if (unknownCoords.empty())
         {
             return true;
         }
-        auto [y, x] = *it;
-        auto& cell = grid[y][x];
+        auto& cell = unknownCoords.front();
         if (cell.possibilities.count() == 0)
         {
             return false;
@@ -379,25 +298,28 @@ struct Grid
         {
             throw std::logic_error{"speculative called with forced entries remaining"};
         }
+        auto possibilities = cell.possibilities;
+        cell.possibilities.reset();
         for (uint8_t i = 0; i < N - 1; ++i)
         {
-            if (cell.possibilities.test(i))
+            if (possibilities.test(i))
             {
-                grid[y][x].trace = static_cast<Trace>(i);
-                if (!isValidAt(y, x))
+
+                auto copy = *this;
+                copy[cell.loc].possibilities.set(i);
+                if (!copy[cell.loc].setTrace(copy))
                 {
                     continue;
                 }
-                auto copy = *this;
-                copy.updateNeighbors(y, x);
-                if (!copy.fillForced(true))
+
+                if (!copy.fillForced())
                 {
                     continue;
                 }
                 if (copy.fillSpeculative())
                 {
                     *this = std::move(copy);
-                    assert(std::ranges::none_of(grid | std::views::join, [](auto& cell)
+                    assert(std::ranges::none_of(grid, [](auto& cell)
                                                 { return cell.trace == Trace::Unknown; }));
                     return true;
                 }
@@ -407,6 +329,74 @@ struct Grid
     }
 };
 
+constexpr auto operator+(std::pair<int, int> lhs, std::pair<int, int> rhs)
+{
+    lhs.first += rhs.first;
+    lhs.second += rhs.second;
+    return lhs;
+}
+
+bool GridLocation::setTrace(Grid& grid)
+{
+    auto [y, x] = loc;
+    if (trace == Trace::Obstruction)
+    {
+        grid.updateNeighbors(loc);
+        return true;
+    }
+    if (possibilities.count() == 0)
+    {
+        return false;
+    }
+    if (possibilities.count() > 1)
+    {
+        return true;
+    }
+    trace = traceFor(possibilities.to_ulong());
+    groupRep = {y, x};
+    auto [d1, d2] = dirsFrom(trace);
+    auto& cell1 = grid[loc + d1];
+    auto& cell2 = grid[loc + d2];
+    if (cell1.trace != Trace::Unknown && cell2.trace != Trace::Unknown)
+    {
+        groupRep = loc + d1;
+        if (cell1.rep(grid) == cell2.rep(grid))
+        {
+            return std::ranges::all_of(grid.grid,
+                                       [&](auto& cell)
+                                       {
+                                           return cell.trace != Trace::Unknown &&
+                                                  (cell.trace == Trace::Obstruction ||
+                                                   cell.rep(grid) == cell1.rep(grid));
+                                       });
+        }
+        grid[cell1.rep(grid)].groupRep = cell2.rep(grid);
+    }
+    else
+    {
+        if (cell1.trace != Trace::Unknown)
+        {
+            groupRep = cell1.rep(grid);
+        }
+        if (cell2.trace != Trace::Unknown)
+        {
+            groupRep = cell2.rep(grid);
+        }
+    }
+    grid.updateNeighbors(loc);
+    return true;
+}
+
+std::pair<int, int> GridLocation::rep(Grid& grid)
+{
+    auto down2 = grid[grid[groupRep].groupRep];
+    if (down2.groupRep == groupRep)
+    {
+        return groupRep;
+    }
+    groupRep = down2.rep(grid);
+    return groupRep;
+}
 } // namespace
 
 template <> Solution solve<Y, D>(std::istream& input)
