@@ -60,6 +60,34 @@ constexpr auto traceFor(char c)
     }
 }
 
+constexpr auto directions(Trace t) -> std::vector<std::pair<int, int>>
+{
+    constexpr auto up = std::make_pair(-1, 0);
+    constexpr auto left = std::make_pair(0, -1);
+    constexpr auto down = -1 * up;
+    constexpr auto right = -1 * left;
+    using enum Trace;
+    switch (t)
+    {
+    case Ul:
+        return {up, left};
+    case Ud:
+        return {up, down};
+    case Ur:
+        return {up, right};
+    case Ld:
+        return {left, down};
+    case Lr:
+        return {left, right};
+    case Dr:
+        return {down, right};
+    case Obstruction:
+    case Unknown:
+        return {};
+    }
+    std::unreachable();
+}
+
 constexpr auto mask(unsigned i)
 {
     return 1U << i;
@@ -99,41 +127,6 @@ constexpr auto bitsFor(Traces... ts) -> size_t
     return (mask(ts) | ...);
 }
 
-constexpr uint8_t GoesUp{bitsFor(Trace::Ul, Trace::Ud, Trace::Ur)};
-constexpr uint8_t GoesLeft{bitsFor(Trace::Ul, Trace::Ld, Trace::Lr)};
-constexpr uint8_t GoesDown{bitsFor(Trace::Ud, Trace::Ld, Trace::Dr)};
-constexpr uint8_t GoesRight{bitsFor(Trace::Ur, Trace::Lr, Trace::Dr)};
-constexpr uint8_t UnkObs{bitsFor(Trace::Obstruction, Trace::Unknown)};
-
-constexpr auto Up = std::make_pair(-1, 0);
-constexpr auto Left = std::make_pair(0, -1);
-constexpr auto Down = -1 * Up;
-constexpr auto Right = -1 * Left;
-
-constexpr auto dirsFor(Trace t) -> std::vector<std::pair<int, int>>
-{
-    using enum Trace;
-    switch (t)
-    {
-    case Ul:
-        return {Up, Left};
-    case Ud:
-        return {Up, Down};
-    case Ur:
-        return {Up, Right};
-    case Ld:
-        return {Left, Down};
-    case Lr:
-        return {Left, Right};
-    case Dr:
-        return {Down, Right};
-    case Obstruction:
-    case Unknown:
-        return {};
-    }
-    std::unreachable();
-}
-
 template <typename T = unsigned short> struct DisjointSet
 {
     std::vector<T> representatives;
@@ -162,11 +155,6 @@ template <typename T = unsigned short> struct DisjointSet
     }
 };
 
-constexpr auto coordsFor(long h, long w)
-{
-    return std::views::cartesian_product(std::views::iota(0, h), std::views::iota(0, w));
-}
-
 template <typename T> struct GridLocation;
 
 template <typename T> struct Grid
@@ -184,23 +172,30 @@ template <typename T> struct Grid
         return y * static_cast<int>(w) + x;
     }
 
-    [[nodiscard]] auto operator[](std::pair<int, int> yx) -> GridLocation<T>;
+    [[nodiscard]] auto operator[](int index) -> GridLocation<T>;
     [[nodiscard]] auto grid();
 
-    [[nodiscard]] auto left(const auto& cell) -> GridLocation<T>;
-    [[nodiscard]] auto right(const auto& cell) -> GridLocation<T>;
-    [[nodiscard]] auto up(const auto& cell) -> GridLocation<T>;
-    [[nodiscard]] auto down(const auto& cell) -> GridLocation<T>;
-
-    [[nodiscard]] auto updateNeighbors(std::pair<int, int> coords) -> bool;
+    [[nodiscard]] auto updateNeighbours(int index) -> bool;
     auto initialPrune() -> void;
     [[nodiscard]] auto fillSpeculative() -> bool;
     [[nodiscard]] auto totalCost() -> long;
+
+    auto dirsFor(Trace t) -> std::vector<int>
+    {
+        return directions(t) |
+               std::views::transform(
+                   [&](auto dir)
+                   {
+                       auto [y, x] = dir;
+                       return static_cast<int>(w) * y + x;
+                   }) |
+               toVec;
+    }
 };
 
 template <typename T> struct GridLocation
 {
-    std::pair<int, int> coords;
+    int index;
     Grid<T>* grid;
 
     [[nodiscard]] auto trace() const -> Trace
@@ -210,9 +205,21 @@ template <typename T> struct GridLocation
         return trace;
     }
 
+    [[nodiscard]] auto coords() const -> std::pair<int, int>
+    {
+        return std::make_pair(index / grid->w, index % grid->w);
+    }
+
     [[nodiscard]] auto possibilities() const -> uint8_t&
     {
-        return grid->domains[grid->index(coords)];
+        return grid->domains[index];
+    }
+
+    [[nodiscard]] auto narrow(bool isConnected, uint8_t msk) const -> bool
+    {
+        constexpr auto keepBits = mask(Trace::Unknown) | mask(Trace::Obstruction);
+        possibilities() &= keepBits | (isConnected ? msk : ~msk);
+        return fix();
     }
 
     [[nodiscard]] auto isUnknown() const -> bool
@@ -227,8 +234,8 @@ template <typename T> struct GridLocation
 
     [[nodiscard]] auto fix() const -> bool;
     [[nodiscard]] auto component() const -> int;
+    [[nodiscard]] auto cost() const -> long;
     [[nodiscard]] auto merge(const GridLocation& o) const -> bool;
-    [[nodiscard]] constexpr auto cost() const -> long;
 };
 
 auto parseGrid(const std::vector<std::string>& input)
@@ -245,46 +252,78 @@ Grid<T>::Grid(const std::vector<std::string>& input)
 
 template <typename T> auto Grid<T>::grid()
 {
-    return coordsFor(h, w) | std::views::transform([&](auto coords) { return operator[](coords); });
+    return std::views::iota(0, static_cast<int>(h * w)) |
+           std::views::transform([&](auto coords) { return operator[](coords); });
 }
 
-template <typename T> auto Grid<T>::updateNeighbors(std::pair<int, int> coords) -> bool
+constexpr auto directionMasks = []
 {
-    if (operator[](coords).isUnknown())
+    auto vals = DIRS4 | std::views::transform(
+                            [](auto d)
+                            {
+                                auto msk = uint8_t{};
+                                for (auto i = 0U; i < N; ++i)
+                                {
+                                    auto tDirs = directions(static_cast<Trace>(i));
+                                    if (std::ranges::find(tDirs, d) != tDirs.end())
+                                    {
+                                        msk |= mask(i);
+                                    }
+                                }
+                                auto [y, x] = d;
+                                return std::make_pair(std::make_pair(y, x), msk);
+                            });
+    using T = decltype(vals | toVec)::value_type;
+
+    auto ret = std::array<T, 4>{};
+    std::ranges::copy(vals, ret.begin());
+    return ret;
+}();
+
+constexpr auto directionMask(std::pair<int, int> dir)
+{
+    const auto* const it = std::ranges::find(directionMasks, dir, [](auto dm) { return dm.first; });
+    if (it == directionMasks.end())
     {
-        throw std::logic_error{"Update neighbors called on unknown cell"};
+        return decltype(it->second){};
     }
-    const auto& cell = operator[](coords);
-    auto [y, x] = coords;
-    const auto t = cell.trace();
-    if (x > 0)
+    return it->second;
+}
+
+constexpr auto neigbourInfo = []
+{
+    auto vals = directionMasks | std::views::transform(
+                                     [](auto dm)
+                                     {
+                                         auto [dir, mask] = dm;
+                                         return std::make_tuple(dir, mask, directionMask(-1 * dir));
+                                     });
+    using T = decltype(vals | toVec)::value_type;
+    auto ret = std::array<T, 4>{};
+    std::ranges::copy(vals, ret.begin());
+    return ret;
+}();
+
+template <typename T> auto Grid<T>::updateNeighbours(int index) -> bool
+{
+    if (operator[](index).isUnknown())
     {
-        left(cell).possibilities() &= UnkObs | (GoesLeft & mask(t) ? GoesRight : ~GoesRight);
-        if (!left(cell).fix())
+        throw std::logic_error{"Update neighbours called on unknown cell"};
+    }
+    const auto& cell = operator[](index);
+    auto [y, x] = cell.coords();
+    const auto t = cell.possibilities();
+    for (auto [dir, test, msk] : neigbourInfo)
+    {
+        auto [dy, dx] = dir;
+        auto nx = x + dx;
+        auto ny = y + dy;
+        if (nx < 0 || nx >= w || ny < 0 || ny >= h)
         {
-            return false;
+            continue;
         }
-    }
-    if (x < w - 1)
-    {
-        right(cell).possibilities() &= UnkObs | (GoesRight & mask(t) ? GoesLeft : ~GoesLeft);
-        if (!right(cell).fix())
-        {
-            return false;
-        }
-    }
-    if (y > 0)
-    {
-        up(cell).possibilities() &= UnkObs | (GoesUp & mask(t) ? GoesDown : ~GoesDown);
-        if (!up(cell).fix())
-        {
-            return false;
-        }
-    }
-    if (y < h - 1)
-    {
-        down(cell).possibilities() &= UnkObs | (GoesDown & mask(t) ? GoesUp : ~GoesUp);
-        if (!down(cell).fix())
+        auto nIndex = ny * w + nx;
+        if (!operator[](nIndex).narrow(test & t, msk))
         {
             return false;
         }
@@ -296,13 +335,13 @@ template <typename T> auto Grid<T>::initialPrune() -> void
 {
     for (auto x = 0; x < w; ++x)
     {
-        domains[index({0, x})] &= ~GoesUp;
-        domains[index({h - 1, x})] &= ~GoesDown;
+        std::ignore = operator[](x).narrow(false, directionMask({-1, 0}));
+        std::ignore = operator[](w*(h - 1) + x).narrow(false, directionMask({1, 0}));
     }
-    for (auto y = 0; y < w; ++y)
+    for (auto y = 0; y < h; ++y)
     {
-        domains[index({y, 0})] &= ~GoesLeft;
-        domains[index({y, w - 1})] &= ~GoesRight;
+        std::ignore = operator[](w * y).narrow(false, directionMask({0, -1}));
+        std::ignore = operator[](w * y + w - 1).narrow(false, directionMask({0, 1}));
     }
 
     for (const auto& cell : grid())
@@ -320,29 +359,9 @@ template <typename T> auto Grid<T>::totalCost() -> long
         grid() | std::views::transform([](const auto& cell) { return cell.cost(); }), 0L, plus);
 }
 
-template <typename T> auto Grid<T>::operator[](std::pair<int, int> yx) -> GridLocation<T>
+template <typename T> auto Grid<T>::operator[](int index) -> GridLocation<T>
 {
-    return GridLocation{.coords = yx, .grid = this};
-}
-
-template <typename T> auto Grid<T>::left(const auto& cell) -> GridLocation<T>
-{
-    return operator[](cell.coords + std::make_pair(0, -1));
-}
-
-template <typename T> auto Grid<T>::right(const auto& cell) -> GridLocation<T>
-{
-    return operator[](cell.coords + std::make_pair(0, 1));
-}
-
-template <typename T> auto Grid<T>::up(const auto& cell) -> GridLocation<T>
-{
-    return operator[](cell.coords + std::make_pair(-1, 0));
-}
-
-template <typename T> auto Grid<T>::down(const auto& cell) -> GridLocation<T>
-{
-    return operator[](cell.coords + std::make_pair(1, 0));
+    return GridLocation{.index = index, .grid = this};
 }
 
 template <typename T> auto Grid<T>::fillSpeculative() -> bool
@@ -364,8 +383,8 @@ template <typename T> auto Grid<T>::fillSpeculative() -> bool
     for (auto i : options)
     {
         auto copy = *this;
-        copy[cell.coords].possibilities() = mask(i) | mask(Trace::Unknown);
-        if (!copy[cell.coords].fix())
+        copy[cell.index].possibilities() = mask(i) | mask(Trace::Unknown);
+        if (!copy[cell.index].fix())
         {
             continue;
         }
@@ -399,9 +418,9 @@ template <typename T> auto GridLocation<T>::fix() const -> bool
 
     possibilities() = remaining;
 
-    for (auto d : dirsFor(trace()))
+    for (auto d : grid->dirsFor(trace()))
     {
-        auto neighbour = (*grid)[coords + d];
+        auto neighbour = (*grid)[index + d];
         if (neighbour.isUnknown())
         {
             continue;
@@ -417,22 +436,22 @@ template <typename T> auto GridLocation<T>::fix() const -> bool
                                        });
         }
     }
-    return grid->updateNeighbors(coords);
+    return grid->updateNeighbours(index);
 }
 
 template <typename T> auto GridLocation<T>::component() const -> int
 {
-    return grid->components.find(grid->index(coords));
+    return grid->components.find(index);
 }
 
 template <typename T> auto GridLocation<T>::merge(const GridLocation& o) const -> bool
 {
-    return grid->components.merge(grid->index(coords), grid->index(o.coords));
+    return grid->components.merge(index, o.index);
 }
 
-template <typename T> constexpr auto GridLocation<T>::cost() const -> long
+template <typename T> auto GridLocation<T>::cost() const -> long
 {
-    auto [y, x] = coords;
+    auto [y, x] = coords();
     // NOLINTBEGIN
     auto factor = 1 + x * 1000 + y;
     using enum Trace;
