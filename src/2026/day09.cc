@@ -1,10 +1,8 @@
 #include "aoc.hh"
-#include "coords.hh"
 #include "util.hh"
 #include <algorithm>
 #include <cassert>
 #include <ranges>
-#include <set>
 #include <stdexcept>
 #include <utility>
 
@@ -19,6 +17,15 @@ using Solution = Solution_t<Y, D>;
 namespace
 {
 using std::size_t;
+using Component = uint16_t;
+
+enum class Direction : uint8_t
+{
+    Up,
+    Down,
+    Left,
+    Right,
+};
 
 enum class Trace : uint8_t
 {
@@ -32,7 +39,48 @@ enum class Trace : uint8_t
     Unknown,
 };
 
-constexpr auto N = static_cast<unsigned>(Trace::Unknown) + 1U;
+constexpr auto v(Direction d)
+{
+    return static_cast<size_t>(d);
+}
+
+constexpr auto v(Trace t)
+{
+    return static_cast<size_t>(t);
+}
+
+constexpr auto NormalTraceCount = v(Trace::Obstruction);
+constexpr auto TraceCount = v(Trace::Unknown) + 1U;
+constexpr auto DirectionCount = v(Direction::Right) + 1U;
+
+constexpr auto normalTraces()
+{
+    return std::views::iota(0U, NormalTraceCount) |
+           std::views::transform([](auto i) { return static_cast<Trace>(i); });
+}
+
+constexpr auto allDirections()
+{
+    return std::views::iota(0U, DirectionCount) |
+           std::views::transform([](auto i) { return static_cast<Direction>(i); });
+}
+
+constexpr auto opposite(Direction d)
+{
+    using enum Direction;
+    switch (d)
+    {
+    case Up:
+        return Down;
+    case Down:
+        return Up;
+    case Left:
+        return Right;
+    case Right:
+        return Left;
+    }
+    std::unreachable();
+}
 
 constexpr auto traceFor(char c)
 {
@@ -60,32 +108,53 @@ constexpr auto traceFor(char c)
     }
 }
 
-constexpr auto directions(Trace t) -> std::vector<std::pair<int, int>>
+constexpr auto vectors = []
 {
-    constexpr auto up = std::make_pair(-1, 0);
-    constexpr auto left = std::make_pair(0, -1);
-    constexpr auto down = -1 * up;
-    constexpr auto right = -1 * left;
+    using enum Direction;
+    auto ret = std::array<std::pair<int, int>, 4>{};
+    ret[v(Up)] = {-1, 0};
+    ret[v(Down)] = {1, 0};
+    ret[v(Left)] = {0, -1};
+    ret[v(Right)] = {0, 1};
+    return ret;
+}();
+
+constexpr auto directionTraces = []
+{
+    using enum Direction;
     using enum Trace;
-    switch (t)
+    auto ret = std::array<std::array<bool, NormalTraceCount>, DirectionCount>{};
+    auto set = [&](Direction d, auto... ts) { ((ret[v(d)][v(ts)] = true), ...); };
+    set(Up, Ul, Ud, Ur);
+    set(Left, Ul, Ld, Lr);
+    set(Down, Ud, Ld, Dr);
+    set(Right, Ur, Lr, Dr);
+    return ret;
+}();
+
+// Begin totally unnecessary compile time machinery - almost certainly easier to just hardcode a
+// couple arrays/switch statements
+constexpr auto traceDirections = []
+{
+    auto ret = std::array<std::array<std::pair<int, int>, 2>, NormalTraceCount>{};
+
+    for (auto t : normalTraces())
     {
-    case Ul:
-        return {up, left};
-    case Ud:
-        return {up, down};
-    case Ur:
-        return {up, right};
-    case Ld:
-        return {left, down};
-    case Lr:
-        return {left, right};
-    case Dr:
-        return {down, right};
-    case Obstruction:
-    case Unknown:
-        return {};
+        std::ranges::copy(std::views::iota(0U, DirectionCount) |
+                              std::views::filter([=](auto d) { return directionTraces[d][v(t)]; }) |
+                              std::views::transform([=](auto d) { return vectors[d]; }),
+                          ret[v(t)].begin());
     }
-    std::unreachable();
+    return ret;
+}();
+
+constexpr auto directions(Trace t) -> std::array<std::pair<int, int>, 2>
+{
+    if (v(t) >= NormalTraceCount)
+    {
+        throw std::logic_error{"Invalid trace for directions"};
+    }
+    return traceDirections[v(t)];
 }
 
 constexpr auto mask(unsigned i)
@@ -102,12 +171,51 @@ constexpr auto traces = []
 {
     auto ret = std::array<Trace, 256>{};
     ret.fill(Trace::Unknown);
-    for (auto i = 0UL; i < N; ++i)
+    for (auto i = 0UL; i < TraceCount; ++i)
     {
         ret[mask(i)] = static_cast<Trace>(i);
     }
     return ret;
 }();
+
+struct NeighbourInfo
+{
+    std::pair<int, int> direction;
+    uint8_t maskTo{};
+    uint8_t maskFrom{};
+
+    static constexpr auto traceGoes(Direction d)
+    {
+        return [=](Trace t) { return directionTraces[v(d)][v(t)]; };
+    }
+
+    static constexpr auto maskFor(Direction d) -> uint8_t
+    {
+        return std::ranges::fold_left(normalTraces() | std::views::filter(traceGoes(d)), 0U,
+                                      [](auto msk, auto t) { return msk |= mask(t); });
+    }
+
+    constexpr NeighbourInfo() = default;
+    constexpr NeighbourInfo(Direction d)
+        : direction(vectors[v(d)]), maskTo(maskFor(d)), maskFrom(maskFor(opposite(d)))
+    {
+    }
+};
+
+constexpr auto neighbourInfos = []
+{
+    auto ret = std::array<NeighbourInfo, 4>{};
+    std::ranges::copy(allDirections() |
+                          std::views::transform([](auto d) { return NeighbourInfo{d}; }),
+                      ret.begin());
+    return ret;
+}();
+
+constexpr auto directionMask(Direction d)
+{
+    return neighbourInfos[v(d)].maskTo;
+}
+// End totally unnecessary machinery
 
 constexpr auto domainFor(char c) -> uint8_t
 {
@@ -120,14 +228,7 @@ constexpr auto domainFor(char c) -> uint8_t
     return mask(Trace::Unknown) | mask(t);
 }
 
-template <typename... Traces>
-    requires(std::same_as<Trace, Traces> && ...)
-constexpr auto bitsFor(Traces... ts) -> size_t
-{
-    return (mask(ts) | ...);
-}
-
-template <typename T = unsigned short> struct DisjointSet
+template <typename T> struct DisjointSet
 {
     std::vector<T> representatives;
     DisjointSet(T capacity) : representatives{std::from_range, std::views::iota(T{}, capacity)} {}
@@ -155,24 +256,28 @@ template <typename T = unsigned short> struct DisjointSet
     }
 };
 
-template <typename T> struct GridLocation;
+struct GridLocation;
 
-template <typename T> struct Grid
+constexpr auto indexForWidth(int w)
 {
-    long h;
-    long w;
-    DisjointSet<T> components;
+    return [=](std::pair<int, int> coords)
+    {
+        auto [y, x] = coords;
+        return y * w + x;
+    };
+}
+
+struct Grid
+{
+    int h;
+    int w;
+    DisjointSet<Component> components;
     std::vector<uint8_t> domains;
 
     Grid(const std::vector<std::string>& input);
 
-    [[nodiscard]] auto index(std::pair<int, int> loc) const -> int
-    {
-        auto [y, x] = loc;
-        return y * static_cast<int>(w) + x;
-    }
-
-    [[nodiscard]] auto operator[](int index) -> GridLocation<T>;
+    [[nodiscard]] auto operator[](int index) -> GridLocation;
+    [[nodiscard]] auto cellAt(int index) -> GridLocation;
     [[nodiscard]] auto grid();
 
     [[nodiscard]] auto updateNeighbours(int index) -> bool;
@@ -180,27 +285,22 @@ template <typename T> struct Grid
     [[nodiscard]] auto fillSpeculative() -> bool;
     [[nodiscard]] auto totalCost() -> long;
 
-    auto dirsFor(Trace t) -> std::vector<int>
+    [[nodiscard]] auto dirsFor(Trace t) const -> std::array<int, 2>
     {
-        return directions(t) |
-               std::views::transform(
-                   [&](auto dir)
-                   {
-                       auto [y, x] = dir;
-                       return static_cast<int>(w) * y + x;
-                   }) |
-               toVec;
+        auto ret = std::array<int, 2>{};
+        std::ranges::copy(directions(t) | std::views::transform(indexForWidth(w)), ret.begin());
+        return ret;
     }
 };
 
-template <typename T> struct GridLocation
+struct GridLocation
 {
     int index;
-    Grid<T>* grid;
+    Grid* grid;
 
     [[nodiscard]] auto trace() const -> Trace
     {
-        auto trace = traces[possibilities()];
+        auto trace = traces[domain()];
         assert((trace == Trace::Unknown) == (isUnknown()));
         return trace;
     }
@@ -210,26 +310,29 @@ template <typename T> struct GridLocation
         return std::make_pair(index / grid->w, index % grid->w);
     }
 
-    [[nodiscard]] auto possibilities() const -> uint8_t&
+    [[nodiscard]] auto domain() const -> uint8_t&
     {
         return grid->domains[index];
     }
 
     [[nodiscard]] auto narrow(bool isConnected, uint8_t msk) const -> bool
     {
-        constexpr auto keepBits = mask(Trace::Unknown) | mask(Trace::Obstruction);
-        possibilities() &= keepBits | (isConnected ? msk : ~msk);
+        // we don't want to change the Unknown flag, only fix() does that
+        // obstruction does not need to be maintained - isConnected should always be false, and
+        // obstruction should be set in ~msk
+        constexpr auto keepBits = mask(Trace::Unknown);
+        domain() &= keepBits | (isConnected ? msk : ~msk);
         return fix();
     }
 
     [[nodiscard]] auto isUnknown() const -> bool
     {
-        return possibilities() & mask(Trace::Unknown);
+        return domain() & mask(Trace::Unknown);
     }
 
     [[nodiscard]] auto isObstruction() const -> bool
     {
-        return traces[possibilities()] == Trace::Obstruction;
+        return traces[domain()] == Trace::Obstruction;
     }
 
     [[nodiscard]] auto fix() const -> bool;
@@ -243,77 +346,29 @@ auto parseGrid(const std::vector<std::string>& input)
     return input | std::views::join | std::views::transform(domainFor) | toVec;
 }
 
-template <typename T>
-Grid<T>::Grid(const std::vector<std::string>& input)
-    : h{std::ssize(input)}, w{std::ssize(input.front())}, components{static_cast<T>(h * w)},
-      domains{parseGrid(input)}
+Grid::Grid(const std::vector<std::string>& input)
+    : h{static_cast<int>(input.size())}, w{static_cast<int>(input.front().size())},
+      components{static_cast<Component>(h * w)}, domains{parseGrid(input)}
 {
+    assert(h * w <= std::numeric_limits<Component>::max());
 }
 
-template <typename T> auto Grid<T>::grid()
+auto Grid::grid()
 {
-    return std::views::iota(0, static_cast<int>(h * w)) |
-           std::views::transform([&](auto coords) { return operator[](coords); });
+    return std::views::iota(0, h * w) |
+           std::views::transform([&](auto index) { return cellAt(index); });
 }
 
-constexpr auto directionMasks = []
+auto Grid::updateNeighbours(int index) -> bool
 {
-    auto vals = DIRS4 | std::views::transform(
-                            [](auto d)
-                            {
-                                auto msk = uint8_t{};
-                                for (auto i = 0U; i < N; ++i)
-                                {
-                                    auto tDirs = directions(static_cast<Trace>(i));
-                                    if (std::ranges::find(tDirs, d) != tDirs.end())
-                                    {
-                                        msk |= mask(i);
-                                    }
-                                }
-                                auto [y, x] = d;
-                                return std::make_pair(std::make_pair(y, x), msk);
-                            });
-    using T = decltype(vals | toVec)::value_type;
-
-    auto ret = std::array<T, 4>{};
-    std::ranges::copy(vals, ret.begin());
-    return ret;
-}();
-
-constexpr auto directionMask(std::pair<int, int> dir)
-{
-    const auto* const it = std::ranges::find(directionMasks, dir, [](auto dm) { return dm.first; });
-    if (it == directionMasks.end())
-    {
-        return decltype(it->second){};
-    }
-    return it->second;
-}
-
-constexpr auto neigbourInfo = []
-{
-    auto vals = directionMasks | std::views::transform(
-                                     [](auto dm)
-                                     {
-                                         auto [dir, mask] = dm;
-                                         return std::make_tuple(dir, mask, directionMask(-1 * dir));
-                                     });
-    using T = decltype(vals | toVec)::value_type;
-    auto ret = std::array<T, 4>{};
-    std::ranges::copy(vals, ret.begin());
-    return ret;
-}();
-
-template <typename T> auto Grid<T>::updateNeighbours(int index) -> bool
-{
-    if (operator[](index).isUnknown())
+    if (cellAt(index).isUnknown())
     {
         throw std::logic_error{"Update neighbours called on unknown cell"};
     }
-    const auto& cell = operator[](index);
+    const auto& cell = cellAt(index);
     auto [y, x] = cell.coords();
-    const auto t = cell.possibilities();
-    for (auto [dir, test, msk] : neigbourInfo)
+    const auto t = cell.domain();
+    for (auto [dir, maskTo, maskFrom] : neighbourInfos)
     {
         auto [dy, dx] = dir;
         auto nx = x + dx;
@@ -323,48 +378,57 @@ template <typename T> auto Grid<T>::updateNeighbours(int index) -> bool
             continue;
         }
         auto nIndex = ny * w + nx;
-        if (!operator[](nIndex).narrow(test & t, msk))
+        if (!cellAt(nIndex).narrow(maskTo & t, maskFrom))
         {
             return false;
         }
     }
     return true;
-};
+}
 
-template <typename T> auto Grid<T>::initialPrune() -> void
+auto Grid::initialPrune() -> void
 {
+    using enum Direction;
+    auto success = true;
     for (auto x = 0; x < w; ++x)
     {
-        std::ignore = operator[](x).narrow(false, directionMask({-1, 0}));
-        std::ignore = operator[](w*(h - 1) + x).narrow(false, directionMask({1, 0}));
+        success &= cellAt(x).narrow(false, directionMask(Up));
+        success &= cellAt(w * (h - 1) + x).narrow(false, directionMask(Down));
     }
     for (auto y = 0; y < h; ++y)
     {
-        std::ignore = operator[](w * y).narrow(false, directionMask({0, -1}));
-        std::ignore = operator[](w * y + w - 1).narrow(false, directionMask({0, 1}));
+        success &= cellAt(w * y).narrow(false, directionMask(Left));
+        success &= cellAt(w * y + w - 1).narrow(false, directionMask(Right));
     }
 
     for (const auto& cell : grid())
     {
-        if (!cell.fix())
-        {
-            throw std::invalid_argument{"Initial grid inconsistent"};
-        }
+        success &= cell.fix();
+    }
+
+    if (!success)
+    {
+        throw std::invalid_argument{"Initial grid inconsistent"};
     }
 }
 
-template <typename T> auto Grid<T>::totalCost() -> long
+auto Grid::totalCost() -> long
 {
     return std::ranges::fold_left(
         grid() | std::views::transform([](const auto& cell) { return cell.cost(); }), 0L, plus);
 }
 
-template <typename T> auto Grid<T>::operator[](int index) -> GridLocation<T>
+auto Grid::operator[](int index) -> GridLocation
 {
     return GridLocation{.index = index, .grid = this};
 }
 
-template <typename T> auto Grid<T>::fillSpeculative() -> bool
+auto Grid::cellAt(int index) -> GridLocation
+{
+    return operator[](index);
+}
+
+auto Grid::fillSpeculative() -> bool
 {
     auto unknown = grid() | std::views::filter([](const auto& cell) { return cell.isUnknown(); });
     if (unknown.empty())
@@ -373,17 +437,14 @@ template <typename T> auto Grid<T>::fillSpeculative() -> bool
     }
 
     const auto& cell = unknown.front();
-    if (cell.possibilities() == 0)
+    auto options = cell.domain() & ~mask(Trace::Unknown);
+    while (options)
     {
-        return false;
-    }
-    auto possibilities = cell.possibilities();
-    auto options = std::views::iota(0U, N - 1) |
-                   std::views::filter([&](auto i) { return possibilities & mask(i); });
-    for (auto i : options)
-    {
+        auto bit = options & ~(options - 1);
+        options ^= bit;
         auto copy = *this;
-        copy[cell.index].possibilities() = mask(i) | mask(Trace::Unknown);
+
+        copy[cell.index].domain() = bit | mask(Trace::Unknown);
         if (!copy[cell.index].fix())
         {
             continue;
@@ -398,58 +459,63 @@ template <typename T> auto Grid<T>::fillSpeculative() -> bool
     return false;
 }
 
-template <typename T> auto GridLocation<T>::fix() const -> bool
+auto GridLocation::fix() const -> bool
 {
-    if (!isUnknown())
-    {
-        return true;
-    }
-
-    uint8_t remaining = possibilities() & ~mask(Trace::Unknown);
-    if (traces[remaining] == Trace::Unknown)
-    {
-        return true;
-    }
-
+    uint8_t remaining = domain() & ~mask(Trace::Unknown);
+    // check this first to catch if a previously fixed location got reduced to 0
     if (remaining == 0)
     {
         return false;
     }
 
-    possibilities() = remaining;
-
-    for (auto d : grid->dirsFor(trace()))
+    if (!isUnknown())
     {
-        auto neighbour = (*grid)[index + d];
-        if (neighbour.isUnknown())
+        return true;
+    }
+
+    if (traces[remaining] == Trace::Unknown)
+    {
+        return true;
+    }
+
+    domain() = remaining;
+
+    if (trace() != Trace::Obstruction)
+    {
+        for (auto d : grid->dirsFor(trace()))
         {
-            continue;
-        }
-        if (!merge(neighbour))
-        {
-            auto comp = component();
-            return std::ranges::all_of(grid->grid(),
-                                       [&](const auto& cell)
-                                       {
-                                           return !cell.isUnknown() && (cell.isObstruction() ||
-                                                                        cell.component() == comp);
-                                       });
+            auto neighbour = (*grid)[index + d];
+            if (neighbour.isUnknown())
+            {
+                continue;
+            }
+            if (!merge(neighbour))
+            {
+                auto comp = component();
+                return std::ranges::all_of(grid->grid(),
+                                           [&](const auto& cell)
+                                           {
+                                               return !cell.isUnknown() &&
+                                                      (cell.isObstruction() ||
+                                                       cell.component() == comp);
+                                           });
+            }
         }
     }
     return grid->updateNeighbours(index);
 }
 
-template <typename T> auto GridLocation<T>::component() const -> int
+auto GridLocation::component() const -> int
 {
     return grid->components.find(index);
 }
 
-template <typename T> auto GridLocation<T>::merge(const GridLocation& o) const -> bool
+auto GridLocation::merge(const GridLocation& o) const -> bool
 {
     return grid->components.merge(index, o.index);
 }
 
-template <typename T> auto GridLocation<T>::cost() const -> long
+auto GridLocation::cost() const -> long
 {
     auto [y, x] = coords();
     // NOLINTBEGIN
@@ -476,25 +542,16 @@ template <typename T> auto GridLocation<T>::cost() const -> long
     // NOLINTEND
     std::unreachable();
 }
-
-template <typename T> Solution solveWithComponentSize(const std::vector<std::string>& input)
-{
-    auto grid = Grid<T>(input);
-    grid.initialPrune();
-    auto part1 = grid.totalCost();
-    [[maybe_unused]] auto res = grid.fillSpeculative();
-    assert(res);
-    return {part1, grid.totalCost()};
-}
 } // namespace
 
 template <> Solution solve<Y, D>(std::istream& input)
 {
     auto lines = readAllLines(input);
-    if (lines.size() * lines.front().size() < std::numeric_limits<unsigned short>::max())
-    {
-        return solveWithComponentSize<unsigned short>(lines);
-    }
-    return solveWithComponentSize<unsigned>(lines);
+    auto grid = Grid(lines);
+    grid.initialPrune();
+    auto part1 = grid.totalCost();
+    [[maybe_unused]] auto res = grid.fillSpeculative();
+    assert(res);
+    return {part1, grid.totalCost()};
 }
 } // namespace aoc
