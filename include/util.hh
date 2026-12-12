@@ -13,6 +13,8 @@
 
 namespace aoc
 {
+namespace vw = std::views;
+namespace rg = std::ranges;
 
 constexpr inline auto lt = std::less<>{};
 constexpr inline auto gt = std::greater<>{};
@@ -21,16 +23,23 @@ constexpr inline auto times = std::multiplies<>{};
 constexpr inline auto eq = std::equal_to<>{};
 constexpr inline auto toVec = std::ranges::to<std::vector>();
 
+constexpr auto indicesWhere(auto&& rng, auto&& pred)
+{
+    return vw::enumerate(FWD(rng)) |
+           vw::filter([&](auto indexed) { return FWD(pred)(FWD(std::get<1>(indexed))); }) |
+           vw::keys;
+}
+
 // return positive remainder
 // precondition p > 0
-constexpr inline auto mod(auto n, auto p)
+constexpr auto mod(auto n, auto p)
 {
     return (n % p + p) % p;
 }
 
 // return positive remainder and floor quotient
 // precondition p > 0
-constexpr inline auto divmod(auto n, auto p)
+constexpr auto divmod(auto n, auto p)
 {
     auto q = n / p;
     auto r = n % p;
