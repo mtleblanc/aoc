@@ -1,8 +1,7 @@
 #pragma once
+#include "util.hh"
 #include <algorithm>
 #include <ranges>
-
-#define FWD(x) std::forward<decltype(x)>(x)
 
 namespace aoc
 {

@@ -11,6 +11,8 @@
 #include <string_view>
 #include <vector>
 
+#define FWD(x) std::forward<decltype(x)>(x)
+
 namespace aoc
 {
 namespace vw = std::views;
