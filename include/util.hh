@@ -23,11 +23,16 @@ constexpr inline auto times = std::multiplies<>{};
 constexpr inline auto eq = std::equal_to<>{};
 constexpr inline auto toVec = std::ranges::to<std::vector>();
 
-constexpr auto indicesWhere(auto&& rng, auto&& pred)
+constexpr auto findAllIndicesIf(auto&& rng, auto&& pred)
 {
     return vw::enumerate(FWD(rng)) |
-           vw::filter([&](auto indexed) { return FWD(pred)(FWD(std::get<1>(indexed))); }) |
+           vw::filter([pred = FWD(pred)](auto indexed) { return pred(std::get<1>(indexed)); }) |
            vw::keys;
+}
+
+constexpr auto findAllIndices(auto&& rng, auto&& val)
+{
+    return findAllIndicesIf(FWD(rng), [val = FWD(val)](const auto& elem) { return elem == val; });
 }
 
 // return positive remainder

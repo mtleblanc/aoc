@@ -152,22 +152,70 @@ auto part1(std::vector<std::string>& maze)
     return rg::fold_left(robots | vw::transform([&](auto r) { return dfs(maze, r); }), 0L, plus);
 }
 
-struct MitMSolver
+struct AStarSolver
 {
-    [[maybe_unused]] constexpr static auto MaxRobots = 12UZ;
+    constexpr static auto MaxRobots = 12UZ;
+    constexpr static auto Robot = '@';
+    constexpr static auto Shelter = 'S';
+    constexpr static auto Wall = '#';
     using Coord = uint16_t;
     using CoordList = InPlaceVector<Coord, MaxRobots>;
     using Direction = int;
-    using Seen = std::unordered_set<CoordList, CoordList::Hasher>;
+    using Distance = int;
 
     std::string maze;
     int w;
     std::array<Direction, 4> directions;
 
-    MitMSolver(const std::vector<std::string>& mazeRows)
+    std::vector<Distance> individualDistances;
+
+    AStarSolver(const std::vector<std::string>& mazeRows)
         : maze{std::from_range, mazeRows | vw::join}, w{static_cast<int>(mazeRows.front().size())},
-          directions{1, -1, w, -w}
+          directions{1, -1, w, -w},
+          individualDistances(maze.size(), std::numeric_limits<Distance>::max())
     {
+        fillHeuristic();
+    }
+
+    auto fillHeuristic() -> void
+    {
+        auto shelters = findAllIndices(maze, Shelter) |
+                        vw::transform([](auto index) { return static_cast<Coord>(index); });
+        for (auto s : shelters)
+        {
+            auto frontier = std::vector{s};
+            individualDistances[s] = 0;
+            auto nextFrontier = decltype(frontier){};
+            auto depth = Distance{};
+            while (!frontier.empty())
+            {
+                ++depth;
+                for (auto cur : frontier)
+                {
+                    for (auto dir : directions)
+                    {
+                        if (maze[cur - dir] == Wall)
+                        {
+                            continue;
+                        }
+                        if (individualDistances[cur - dir] <= depth)
+                        {
+                            continue;
+                        }
+                        individualDistances[cur - dir] = depth;
+                        nextFrontier.push_back(cur - dir);
+                    }
+                }
+                std::swap(frontier, nextFrontier);
+                nextFrontier.clear();
+            }
+        }
+    }
+
+    auto h(const CoordList& coords)
+    {
+        return rg::max(coords |
+                       vw::transform([&](auto coord) { return individualDistances[coord]; }));
     }
 
     [[nodiscard]] auto moveForward(Direction dir) const
@@ -179,30 +227,6 @@ struct MitMSolver
         };
     }
 
-    [[nodiscard]] auto moveBackward(Direction dir) const
-    {
-        return [dir, this](Coord coord) -> InPlaceVector<Coord, 2>
-        {
-            auto ret = InPlaceVector<Coord, 2>{};
-            {
-                auto prevCoord = coord - dir;
-                if (maze[prevCoord] != '#')
-                {
-                    ret.push_back(prevCoord);
-                }
-            }
-            {
-                auto nextCoord = coord + dir;
-                if (maze[nextCoord] == '#')
-                {
-                    ret.push_back(coord);
-                }
-            }
-
-            return ret;
-        };
-    }
-
     [[nodiscard]] auto nextCoords(const CoordList& coords) const
     {
         return directions |
@@ -210,107 +234,39 @@ struct MitMSolver
                    [&](Direction dir) -> CoordList
                    { return vw::transform(coords, moveForward(dir)) | rg::to<CoordList>(); });
     }
-
-    [[nodiscard]] auto prevCoordsFor(Direction dir) const
+    auto search()
     {
-        return [dir, this](const CoordList& coords)
+        constexpr auto first = [](const auto& pair) { return pair.first; };
+
+        auto coords = findAllIndices(maze, Robot) | rg::to<CoordList>();
+        auto g =
+            std::unordered_map<CoordList, Distance, CoordList::Hasher>{std::make_pair(coords, 0)};
+        auto frontier = std::vector{std::make_pair(h(coords), coords)};
+
+        while (!frontier.empty())
         {
-            const auto quanta = coords | vw::transform(moveBackward(dir)) |
-                                rg::to<InPlaceVector<InPlaceVector<Coord, 2>, MaxRobots>>();
-            const auto counts = quanta | vw::transform([](auto p) { return p.size(); }) |
-                                rg::to<InPlaceVector<size_t, MaxRobots>>();
-            const auto total = rg::fold_left(counts, 1, times);
-            return vw::iota(0UZ, total) | vw::transform(
-                                              [=](auto n)
-                                              {
-                                                  auto ret = CoordList{};
-                                                  for (auto i = 0U; i < quanta.size(); i++)
-                                                  {
-                                                      ret.push_back(quanta[i][n % counts[i]]);
-                                                      n /= counts[i];
-                                                  }
-                                                  return ret;
-                                              });
-        };
-    }
-
-    [[nodiscard]] auto prevCoords(const CoordList& coords) const
-    {
-
-        return directions |
-               vw::transform([&](Direction dir) { return prevCoordsFor(dir)(coords); }) | vw::join;
-    }
-
-    [[nodiscard]] static auto doNext(std::vector<CoordList>& frontier,
-                                     std::vector<CoordList>& nextFrontier, Seen& seen,
-                                     const Seen& seenDest, auto&& fingerPrint, auto&& next)
-    {
-        for (const CoordList& coords : frontier)
-        {
-            for (const CoordList& nextCoords : next(coords))
+            auto [f, cur] = frontier.front();
+            rg::pop_heap(frontier, std::greater{}, first);
+            frontier.pop_back();
+            // NB: h is only 0 when all robots are at the shelter
+            if (h(cur) == 0)
             {
-                auto fp = fingerPrint(nextCoords);
-                if (seen.contains(fp))
-                {
-                    continue;
-                }
-                if (seenDest.contains(fp))
-                {
-                    return true;
-                }
-                nextFrontier.push_back(nextCoords);
-                seen.insert(fp);
+                return g[cur];
             }
-        }
-        std::swap(frontier, nextFrontier);
-        nextFrontier.clear();
-        return false;
-    }
-
-    [[nodiscard]] auto mitmDfs(char startSymbol, char endSymbol) const
-    {
-        // TODO: This relies on the robots and the shelters being in the same relative order
-        auto start =
-            indicesWhere(maze, [=](auto c) { return c == startSymbol; }) | rg::to<CoordList>();
-        auto end = indicesWhere(maze, [=](auto c) { return c == endSymbol; }) | rg::to<CoordList>();
-        auto fingerPrint = std::identity{};
-        // auto fingerPrint = [](const CoordList& coords) -> std::string
-        // {
-        //     return {
-        //         std::from_range,
-        //         coords |
-        //             vw::transform([](auto c)
-        //                           // NOLINTNEXTLINE
-        //                           { return std::array<char, 2>{char(c & 0xFF), char(c >> 8)}; })
-        //                           |
-        //             vw::join};
-        // };
-        auto seenStart = Seen{fingerPrint(start)};
-        auto seenEnd = Seen{fingerPrint(end)};
-
-        auto d = 0L;
-        auto frontierStart = std::vector<CoordList>{start};
-        auto frontierEnd = std::vector<CoordList>{end};
-        auto nextFrontier = std::vector<CoordList>{};
-
-        auto next = [&](const CoordList& coords) { return nextCoords(coords); };
-        auto prev = [&](const CoordList& coords) { return prevCoords(coords); };
-
-        while (!frontierStart.empty())
-        {
-            ++d;
-            if (seenEnd.size() > seenStart.size())
+            auto dist = static_cast<Distance>(g[cur] + 1);
+            if (f > dist + h(cur))
             {
-                if (doNext(frontierStart, nextFrontier, seenStart, seenEnd, fingerPrint, next))
-                {
-                    return d;
-                }
+                continue;
             }
-            else
+            for (const auto& next : nextCoords(cur))
             {
-                if (doNext(frontierEnd, nextFrontier, seenEnd, seenStart, fingerPrint, prev))
+                auto [it, inserted] = g.try_emplace(next);
+                auto& nextDist = it->second;
+                if (inserted || dist < nextDist)
                 {
-                    return d;
+                    nextDist = dist;
+                    frontier.emplace_back(dist + h(next), next);
+                    rg::push_heap(frontier, std::greater{}, first);
                 }
             }
         }
@@ -321,8 +277,8 @@ struct MitMSolver
 
 auto part2(const std::vector<std::string>& maze)
 {
-    auto solver = MitMSolver{maze};
-    return solver.mitmDfs('@', 'S');
+    auto solver = AStarSolver{maze};
+    return solver.search();
 }
 
 } // namespace
