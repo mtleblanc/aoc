@@ -2,10 +2,11 @@
 #include "coords.hh"
 #include "util.hh"
 #include <algorithm>
+#include <cstddef>
 #include <functional>
 #include <ranges>
-#include <set>
 #include <stdexcept>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -20,6 +21,67 @@ using Solution = Solution_t<YEAR, DAY>;
 namespace
 {
 
+template <typename T, size_t N> struct InPlaceVector
+{
+    std::array<T, N> data{};
+    size_t count{};
+
+    using iterator = T*;
+    using const_iterator = const T*;
+    using size_type = size_t;
+    using difference_type = std::ptrdiff_t;
+
+    [[nodiscard]] constexpr auto size() const
+    {
+        return count;
+    }
+
+    // NOLINTNEXTLINE
+    constexpr auto push_back(const T& t)
+    {
+        data[count++] = t;
+    }
+
+    // NOLINTNEXTLINE
+    constexpr auto push_back(T&& t)
+    {
+        data[count++] = std::move(t);
+    }
+
+    constexpr auto&& operator[](this auto&& self, size_t i)
+    {
+        return std::forward_like<decltype(self)>(self.data[i]);
+    }
+
+    constexpr auto begin(this auto&& self)
+    {
+        return self.data.begin();
+    }
+
+    constexpr auto end(this auto&& self)
+    {
+        return std::next(self.data.begin(), self.count);
+    }
+
+    constexpr auto operator==(const InPlaceVector<T, N>& o) const
+    {
+        return count == o.count && rg::all_of(vw::zip_transform([](const auto& lhs, const auto& rhs)
+                                                                { return lhs == rhs; }, *this, o),
+                                              std::identity{});
+    }
+
+    struct Hasher
+    {
+        size_t operator()(const InPlaceVector<T, N>& vec) const
+        {
+            return rg::fold_left(vec, 0UZ,
+                                 [](size_t acc, const T& next)
+                                 // NOLINTNEXTLINE
+                                 { return (acc << 13 | acc >> 51) ^ std::hash<T>{}(next); });
+        }
+    };
+};
+
 auto charLocations(const std::vector<std::string>& maze, char needle)
 {
     auto locations =
@@ -28,12 +90,14 @@ auto charLocations(const std::vector<std::string>& maze, char needle)
             [](auto indexedRow)
             {
                 auto [y, row] = indexedRow;
-                return vw::enumerate(row) | vw::transform(
-                                                [=](auto indexedCell)
-                                                {
-                                                    auto [x, c] = indexedCell;
-                                                    return std::make_tuple(std::make_pair(y, x), c);
-                                                });
+                return vw::enumerate(row) |
+                       vw::transform(
+                           [=](auto indexedCell)
+                           {
+                               auto [x, c] = indexedCell;
+                               return std::make_tuple(
+                                   std::make_pair(static_cast<char>(y), static_cast<char>(x)), c);
+                           });
             }) |
         vw::join;
 
@@ -90,45 +154,48 @@ auto part1(std::vector<std::string>& maze)
 
 struct MitMSolver
 {
-    using Coord = std::pair<long, long>;
-    using CoordList = std::vector<Coord>;
-    using Direction = decltype(DIRS4.front());
-    std::vector<std::string> maze;
+    [[maybe_unused]] constexpr static auto MaxRobots = 12UZ;
+    using Coord = uint16_t;
+    using CoordList = InPlaceVector<Coord, MaxRobots>;
+    using Direction = int;
+    using Seen = std::unordered_set<CoordList, CoordList::Hasher>;
+
+    std::string maze;
+    int w;
+    std::array<Direction, 4> directions;
+
+    MitMSolver(const std::vector<std::string>& mazeRows)
+        : maze{std::from_range, mazeRows | vw::join}, w{static_cast<int>(mazeRows.front().size())},
+          directions{1, -1, w, -w}
+    {
+    }
 
     [[nodiscard]] auto moveForward(Direction dir) const
     {
-        return [=, maze = maze](auto coord)
+        return [this, dir](Coord coord) -> Coord
         {
-            auto nextCoords = coord + dir;
-            auto [y, x] = nextCoords;
-            return maze[y][x] != '#' ? nextCoords : coord;
+            auto nextCoord = coord + dir;
+            return maze[nextCoord] != '#' ? nextCoord : coord;
         };
     }
 
     [[nodiscard]] auto moveBackward(Direction dir) const
     {
-        return [dir, this](auto coord)
+        return [dir, this](Coord coord) -> InPlaceVector<Coord, 2>
         {
-            auto ret = std::pair<std::optional<Coord>, std::optional<Coord>>{};
+            auto ret = InPlaceVector<Coord, 2>{};
             {
-                auto prevCoords = coord - dir;
-                auto [y, x] = prevCoords;
-                if (maze[y][x] != '#')
+                auto prevCoord = coord - dir;
+                if (maze[prevCoord] != '#')
                 {
-                    ret.second = prevCoords;
+                    ret.push_back(prevCoord);
                 }
             }
             {
-                auto nextCoords = coord + dir;
-                auto [y, x] = nextCoords;
-                if (maze[y][x] == '#')
+                auto nextCoord = coord + dir;
+                if (maze[nextCoord] == '#')
                 {
-                    ret.first = coord;
-                }
-                else
-                {
-                    // ret.first is always populated unless both are empty
-                    std::swap(ret.first, ret.second);
+                    ret.push_back(coord);
                 }
             }
 
@@ -138,63 +205,61 @@ struct MitMSolver
 
     [[nodiscard]] auto nextCoords(const CoordList& coords) const
     {
-        return DIRS4 | vw::transform([&](Direction dir)
-                                     { return coords | vw::transform(moveForward(dir)) | toVec; });
+        return directions |
+               vw::transform(
+                   [&](Direction dir) -> CoordList
+                   { return vw::transform(coords, moveForward(dir)) | rg::to<CoordList>(); });
     }
 
     [[nodiscard]] auto prevCoordsFor(Direction dir) const
     {
         return [dir, this](const CoordList& coords)
         {
-            const auto quanta = coords | vw::transform(moveBackward(dir)) | toVec;
-            const auto counts =
-                quanta |
-                vw::transform([](auto p) { return (p.first ? 1 : 0) + (p.second ? 1 : 0); }) |
-                toVec;
+            const auto quanta = coords | vw::transform(moveBackward(dir)) |
+                                rg::to<InPlaceVector<InPlaceVector<Coord, 2>, MaxRobots>>();
+            const auto counts = quanta | vw::transform([](auto p) { return p.size(); }) |
+                                rg::to<InPlaceVector<size_t, MaxRobots>>();
             const auto total = rg::fold_left(counts, 1, times);
-            return vw::iota(0, total) |
-                   vw::transform(
-                       [=](auto n)
-                       {
-                           auto ret = CoordList{};
-                           ret.reserve(quanta.size());
-                           for (auto i = 0U; i < quanta.size(); i++)
-                           {
-                               ret.push_back(n % counts[i] == 0 ? *quanta[i].first
-                                                                : *quanta[i].second);
-                               n /= counts[i];
-                           }
-                           return ret;
-                       });
+            return vw::iota(0UZ, total) | vw::transform(
+                                              [=](auto n)
+                                              {
+                                                  auto ret = CoordList{};
+                                                  for (auto i = 0U; i < quanta.size(); i++)
+                                                  {
+                                                      ret.push_back(quanta[i][n % counts[i]]);
+                                                      n /= counts[i];
+                                                  }
+                                                  return ret;
+                                              });
         };
     }
 
     [[nodiscard]] auto prevCoords(const CoordList& coords) const
     {
 
-        return DIRS4 | vw::transform([&](Direction dir) { return prevCoordsFor(dir)(coords); }) |
-               vw::join;
+        return directions |
+               vw::transform([&](Direction dir) { return prevCoordsFor(dir)(coords); }) | vw::join;
     }
 
     [[nodiscard]] static auto doNext(std::vector<CoordList>& frontier,
-                                     std::vector<CoordList>& nextFrontier,
-                                     std::set<CoordList>& seen, const std::set<CoordList>& seenDest,
-                                     auto&& next)
+                                     std::vector<CoordList>& nextFrontier, Seen& seen,
+                                     const Seen& seenDest, auto&& fingerPrint, auto&& next)
     {
         for (const CoordList& coords : frontier)
         {
             for (const CoordList& nextCoords : next(coords))
             {
-                if (seen.contains(nextCoords))
+                auto fp = fingerPrint(nextCoords);
+                if (seen.contains(fp))
                 {
                     continue;
                 }
-                if (seenDest.contains(nextCoords))
+                if (seenDest.contains(fp))
                 {
                     return true;
                 }
                 nextFrontier.push_back(nextCoords);
-                seen.insert(nextCoords);
+                seen.insert(fp);
             }
         }
         std::swap(frontier, nextFrontier);
@@ -202,10 +267,26 @@ struct MitMSolver
         return false;
     }
 
-    [[nodiscard]] auto mitmDfs(const CoordList& start, const CoordList& end) const
+    [[nodiscard]] auto mitmDfs(char startSymbol, char endSymbol) const
     {
-        auto seenStart = std::set<CoordList>{start};
-        auto seenEnd = std::set<CoordList>{end};
+        // TODO: This relies on the robots and the shelters being in the same relative order
+        auto start =
+            indicesWhere(maze, [=](auto c) { return c == startSymbol; }) | rg::to<CoordList>();
+        auto end = indicesWhere(maze, [=](auto c) { return c == endSymbol; }) | rg::to<CoordList>();
+        auto fingerPrint = std::identity{};
+        // auto fingerPrint = [](const CoordList& coords) -> std::string
+        // {
+        //     return {
+        //         std::from_range,
+        //         coords |
+        //             vw::transform([](auto c)
+        //                           // NOLINTNEXTLINE
+        //                           { return std::array<char, 2>{char(c & 0xFF), char(c >> 8)}; })
+        //                           |
+        //             vw::join};
+        // };
+        auto seenStart = Seen{fingerPrint(start)};
+        auto seenEnd = Seen{fingerPrint(end)};
 
         auto d = 0L;
         auto frontierStart = std::vector<CoordList>{start};
@@ -220,14 +301,14 @@ struct MitMSolver
             ++d;
             if (seenEnd.size() > seenStart.size())
             {
-                if (doNext(frontierStart, nextFrontier, seenStart, seenEnd, next))
+                if (doNext(frontierStart, nextFrontier, seenStart, seenEnd, fingerPrint, next))
                 {
                     return d;
                 }
             }
             else
             {
-                if (doNext(frontierEnd, nextFrontier, seenEnd, seenStart, prev))
+                if (doNext(frontierEnd, nextFrontier, seenEnd, seenStart, fingerPrint, prev))
                 {
                     return d;
                 }
@@ -240,8 +321,8 @@ struct MitMSolver
 
 auto part2(const std::vector<std::string>& maze)
 {
-    auto solver = MitMSolver{.maze = maze};
-    return solver.mitmDfs(charLocations(maze, '@'), charLocations(maze, 'S'));
+    auto solver = MitMSolver{maze};
+    return solver.mitmDfs('@', 'S');
 }
 
 } // namespace

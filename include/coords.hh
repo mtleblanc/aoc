@@ -34,7 +34,7 @@ template <auto f> consteval auto filter()
                                                }>();
 
 template <typename T, size_t N>
-concept TupleLike = requires { requires std::tuple_size_v<T> == N; };
+concept TupleLike = requires { requires std::tuple_size<T>::value == N; };
 
 template <TupleLike<2> T, TupleLike<2> U> constexpr T& operator+=(T& l, U r)
 {
