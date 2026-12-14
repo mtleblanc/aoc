@@ -131,8 +131,8 @@ auto part2(auto grid)
 } // namespace
 template <> Solution solve<YEAR, DAY>(std::istream& input)
 {
-    auto text = trim(slurp(input));
-    auto grid = generateGrid(text);
+    auto text = slurp(input);
+    auto grid = generateGrid(trim(text));
 
     return {part1(grid), static_cast<int>(part2(grid))};
 }

@@ -53,6 +53,17 @@ set(CMAKE_CXX_FLAGS_DEBUG "-g -O0 -fno-inline")
 set(CMAKE_CXX_FLAGS_RELEASE "-O3 -DNDEBUG")
 set(CMAKE_CXX_FLAGS_RELWITHDEBINFO "-O2 -g -DNDEBUG")
 
+# AddressSanitizer + UndefinedBehaviorSanitizer for Debug builds
+option(AOC_SANITIZE "Enable ASan/UBSan in Debug builds" ON)
+if(AOC_SANITIZE)
+    add_compile_options($<$<CONFIG:Debug>:-fsanitize=address,undefined>
+                        $<$<CONFIG:Debug>:-fno-omit-frame-pointer>
+                        $<$<CONFIG:Debug>:-fno-sanitize-recover=undefined>
+                        $<$<CONFIG:Debug>:-D_GLIBCXX_ASSERTIONS>)
+    add_link_options($<$<CONFIG:Debug>:-fsanitize=address,undefined>
+                     $<$<CONFIG:Debug>:-fno-sanitize-recover=undefined>)
+endif()
+
 # Generate compile_commands.json for language server
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 

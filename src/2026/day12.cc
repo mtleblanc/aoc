@@ -20,6 +20,7 @@ namespace
 {
 
 struct Room;
+
 using Coord = std::pair<long, long>;
 using Distances = std::map<std::pair<Coord, Coord>, long>;
 using RoomList = std::array<Room, std::numeric_limits<char>::max()>;
@@ -62,7 +63,7 @@ struct DistanceMap
     std::vector<Coord> rightExits;
     std::vector<Coord> upExits;
     std::vector<Coord> downExits;
-    auto exits()
+    [[nodiscard]] auto exits() const
     {
         return std::array{vw::all(leftExits), vw::all(rightExits), vw::all(upExits),
                           vw::all(downExits)} |
@@ -70,7 +71,7 @@ struct DistanceMap
     }
     Distances distances;
 
-    auto neighbours(Coord coord)
+    [[nodiscard]] auto neighbours(Coord coord) const
     {
         return rg::subrange(distances.lower_bound(std::make_pair(coord, minCoord)),
                             distances.upper_bound(std::make_pair(coord, maxCoord)));
@@ -95,6 +96,12 @@ struct Room
     std::vector<std::string> mundane;
 
     std::vector<DistanceMap> distances;
+
+    auto recursiveId(auto p)
+    {
+        auto [y, x] = p;
+        return recursive[y][x];
+    }
 
     auto findMundaneExits(auto& map)
     {
@@ -207,54 +214,25 @@ struct Room
 
     auto findRecursiveExits(const RoomList& rooms, int step, DistanceMap& map)
     {
-        auto stepHeight = static_cast<long>(pow(static_cast<double>(h), step + 1));
+        auto stepHeight = h;
+        for (auto s = step; s > 0; s--)
+        {
+            stepHeight *= h;
+        }
         auto trailingEdge = stepHeight * h - 1;
-        map.leftExits =
-            leftEdge() | vw::enumerate |
-            vw::transform(
-                [&](auto p)
-                {
-                    auto [y, c] = p;
-                    return rooms[c].distances[step].leftExits |
-                           vw::transform([=](auto e)
-                                         { return std::make_pair(e.first + y * stepHeight, 0L); });
-                }) |
-            vw::join | toVec;
+        auto nodes = vw::cartesian_product(vw::iota(0L, h), vw::iota(0L, w)) |
+                     vw::transform(
+                         [&](auto p)
+                         {
+                             return rooms[recursiveId(p)].distances[step].exits() |
+                                    vw::transform([=](auto q) { return q + stepHeight * p; });
+                         }) |
+                     vw::join | toVec;
+        map.leftExits = nodes | vw::filter([](auto p) { return p.second == 0L; }) | toVec;
         map.rightExits =
-            rightEdge() | vw::enumerate |
-            vw::transform(
-                [&](auto p)
-                {
-                    auto [y, c] = p;
-                    return rooms[c].distances[step].rightExits |
-                           vw::transform(
-                               [=](auto e)
-                               { return std::make_pair(e.first + y * stepHeight, trailingEdge); });
-                }) |
-            vw::join | toVec;
-        map.upExits =
-            topEdge() | vw::enumerate |
-            vw::transform(
-                [&](auto p)
-                {
-                    auto [x, c] = p;
-                    return rooms[c].distances[step].upExits |
-                           vw::transform([=](auto e)
-                                         { return std::make_pair(0L, x * stepHeight + e.second); });
-                }) |
-            vw::join | toVec;
-        map.downExits =
-            bottomEdge() | vw::enumerate |
-            vw::transform(
-                [&](auto p)
-                {
-                    auto [x, c] = p;
-                    return rooms[c].distances[step].downExits |
-                           vw::transform(
-                               [=](auto e)
-                               { return std::make_pair(trailingEdge, x * stepHeight + e.second); });
-                }) |
-            vw::join | toVec;
+            nodes | vw::filter([=](auto p) { return p.second == trailingEdge; }) | toVec;
+        map.upExits = nodes | vw::filter([](auto p) { return p.first == 0L; }) | toVec;
+        map.downExits = nodes | vw::filter([=](auto p) { return p.first == trailingEdge; }) | toVec;
     }
 
     [[nodiscard]] auto dijkstraFrom(Coord start, const RoomList& rooms, int step) const
@@ -270,7 +248,7 @@ struct Room
             {
                 return ret;
             }
-            auto recursiveRoom = rooms[recursive[recursiveY][recursiveX]];
+            const auto& recursiveRoom = rooms[recursive[recursiveY][recursiveX]];
             auto local = std::make_pair(y % stepHeight, x % stepHeight);
             auto neighbours = recursiveRoom.distances[step].neighbours(local);
             if (neighbours.empty())
@@ -301,53 +279,6 @@ struct Room
             return ret;
         };
         return dijkstra(start, neighbours);
-        // const auto stepHeight = static_cast<long>(pow(static_cast<double>(h), step + 1));
-        // auto frontier = std::vector{std::make_pair(0L, start)};
-        // auto newDistances = std::map<Coord, long>{{start, 0L}};
-        //
-        // while (!frontier.empty())
-        // {
-        //     rg::pop_heap(frontier, std::greater<>{});
-        //     auto [d, cur] = frontier.back();
-        //     frontier.pop_back();
-        //     auto previousGrid = recursive[cur.first / stepHeight][cur.second / stepHeight];
-        //     auto previousCoords = std::make_pair(cur.first % stepHeight, cur.second %
-        //     stepHeight); auto neighbours =
-        //         rooms[previousGrid].distances[step].neighbours(previousCoords) | toVec;
-        //     for (auto [pp, nd] : neighbours)
-        //     {
-        //         auto nc = pp.second - pp.first + cur;
-        //         auto [it, inserted] = newDistances.try_emplace(nc, nd);
-        //         if (inserted || it->second > nd)
-        //         {
-        //             it->second = nd;
-        //             frontier.emplace_back(nd, nc);
-        //             rg::push_heap(frontier, std::greater{});
-        //         }
-        //     }
-        //     if (!neighbours.empty())
-        //     {
-        //         for (auto dir : DIRS4)
-        //         {
-        //             auto nc = cur + dir;
-        //             if (nc.first < 0 || nc.first >= stepHeight * h || nc.second < 0 ||
-        //                 nc.second >= stepHeight * h)
-        //             {
-        //                 continue;
-        //             }
-        //             auto nd = d + 1;
-        //
-        //             auto [it, inserted] = newDistances.try_emplace(nc, nd);
-        //             if (inserted || it->second > nd)
-        //             {
-        //                 it->second = nd;
-        //                 frontier.emplace_back(nd, nc);
-        //                 rg::push_heap(frontier, std::greater{});
-        //             }
-        //         }
-        //     }
-        // }
-        // return newDistances;
     }
 
     auto buildRecursive(RoomList& rooms, int step)
