@@ -103,71 +103,63 @@ struct Room
         return recursive[y][x];
     }
 
+    auto mundaneCell(auto p)
+    {
+        auto [y, x] = p;
+        return mundane[y][x];
+    }
+
+    static auto isEdge(long size)
+    {
+        return [=](auto c)
+        { return std::max(c.first, c.second) == size - 1 || std::min(c.first, c.second) == 0; };
+    }
+    static auto isInBounds(long size)
+    {
+        return [=](auto c)
+        { return std::max(c.first, c.second) <= size - 1 && std::min(c.first, c.second) >= 0; };
+    }
+
     auto findMundaneExits(auto& map)
     {
 
         h = std::ssize(mundane);
         assert(h > 0);
         w = std::ssize(mundane.front());
+        auto trailingEdge = w - 1;
 
-        for (auto x = 0L; x < w; ++x)
-        {
-            if (mundane.front()[x] == '.')
-            {
-                map.upExits.emplace_back(0, x);
-            }
-            if (mundane.back()[x] == '.')
-            {
-                map.downExits.emplace_back(h - 1, x);
-            }
-        }
+        auto nodes = vw::cartesian_product(vw::iota(0L, h), vw::iota(0L, w)) |
+                     vw::filter([&](auto p) { return mundaneCell(p) == '.'; }) |
+                     vw::transform(
+                         [](auto p)
+                         {
+                             auto [y, x] = p;
+                             return std::make_pair(y, x);
+                         }) |
+                     toVec;
 
-        for (auto y = 0L; y < h; ++y)
-        {
-            if (mundane[y].front() == '.')
-            {
-                map.leftExits.emplace_back(y, 0);
-            }
-            if (mundane[y].back() == '.')
-            {
-                map.rightExits.emplace_back(y, w - 1);
-            }
-        }
+        map.leftExits = nodes | vw::filter([](auto p) { return p.second == 0L; }) | toVec;
+        map.rightExits =
+            nodes | vw::filter([=](auto p) { return p.second == trailingEdge; }) | toVec;
+        map.upExits = nodes | vw::filter([](auto p) { return p.first == 0L; }) | toVec;
+        map.downExits = nodes | vw::filter([=](auto p) { return p.first == trailingEdge; }) | toVec;
     }
 
     auto dfsFrom(Coord start)
     {
-        auto frontier = std::vector{start};
-        auto nextFrontier = decltype(frontier){};
-        auto distances = std::vector<std::vector<long>>(
-            h, std::vector<long>(w, std::numeric_limits<long>::max()));
-        distances[start.first][start.second] = 0;
-        auto depth = 0L;
-        while (!frontier.empty())
+        auto neighbours = [&](auto coord) -> std::map<Coord, long>
         {
-            ++depth;
-            for (auto c : frontier)
+            auto ret = std::map<Coord, long>{};
+            for (auto c : DIRS4 | vw::transform([=](auto dir) { return coord + dir; }))
             {
-                for (auto d : DIRS4)
+                if (isInBounds(w)(c) && mundaneCell(c) == '.')
                 {
-                    auto n = c + d;
-                    if (n.first < 0 || n.second < 0 || n.first >= h || n.second >= w ||
-                        mundane[n.first][n.second] == '#')
-                    {
-                        continue;
-                    }
-                    auto& dr = distances[n.first][n.second];
-                    if (dr > depth)
-                    {
-                        dr = depth;
-                        nextFrontier.push_back(n);
-                    }
+                    ret[c] = 1;
                 }
             }
-            std::swap(frontier, nextFrontier);
-            nextFrontier.clear();
-        }
-        return distances;
+            return ret;
+        };
+        return dijkstra(start, neighbours);
     }
 
     auto populateMundaneDistance()
@@ -185,31 +177,14 @@ struct Room
                 {
                     continue;
                 }
-                auto d = distances[exit.first][exit.second];
-                if (d < std::numeric_limits<long>::max())
+                auto it = distances.find(exit);
+                if (it != distances.end())
                 {
-                    map.distances[{start, exit}] = d;
+                    map.distances[{start, exit}] = it->second;
                 }
             }
         }
         map.prune();
-    }
-
-    auto leftEdge()
-    {
-        return recursive | vw::transform([](const auto& row) { return row.front(); });
-    }
-    auto rightEdge()
-    {
-        return recursive | vw::transform([](const auto& row) { return row.back(); });
-    }
-    auto topEdge()
-    {
-        return recursive.front();
-    }
-    auto bottomEdge()
-    {
-        return recursive.back();
     }
 
     auto findRecursiveExits(const RoomList& rooms, int step, DistanceMap& map)
