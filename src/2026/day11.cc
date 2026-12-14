@@ -16,6 +16,8 @@ using Solution = Solution_t<Y, D>;
 
 namespace
 {
+using Range = std::pair<long, long>;
+
 struct Instruction
 {
     enum class ConditionalType : uint8_t
@@ -29,7 +31,7 @@ struct Instruction
     bool subtract{};
     ConditionalType conditionalType{};
 
-    [[nodiscard]] auto apply(long acc) const
+    [[nodiscard]] auto stepForwards(long acc) const
     {
         if (!satisfiesConditional(acc))
         {
@@ -53,77 +55,82 @@ struct Instruction
         std::unreachable();
     }
 
-    // Problem input is designed so that the possible set is often (always?) a contiguous range
-    using Range = std::pair<long, long>;
-    [[nodiscard]] auto reverse(Range range) const -> std::vector<std::pair<long, long>>
+    [[nodiscard]] auto stepBackwards(Range range) const -> InPlaceVector<Range, 2>
     {
         auto [min, max] = range;
         assert(max >= min);
 
-        auto maxIn = satisfiesConditional(max);
-        if (maxIn != satisfiesConditional(min))
-        {
-            auto split = maxIn ? conditional + 1 : conditional;
-            auto ret = reverse({min, split - 1});
-            ret.append_range(reverse({split, max}));
-            return ret;
-        }
-
-        auto ret = std::vector<Range>{};
-        // max and min guaranteed not to straddle condition now.  if they FAIL it, they are in the
-        // preimage
-        if (!maxIn)
-        {
-            ret.push_back(range);
-        }
-
         auto pMin = subtract ? constant - max : min - constant;
         auto pMax = subtract ? constant - min : max - constant;
 
-        if (conditionalType == ConditionalType::NoCondition)
+        auto ret = InPlaceVector<Range, 2>{};
+
+        using enum ConditionalType;
+        switch (conditionalType)
         {
-            return std::vector{std::make_pair(pMin, pMax)};
+        case Less:
+            pMax = std::min(pMax, conditional - 1);
+            min = std::max(min, conditional);
+            break;
+        case Greater:
+            pMin = std::max(pMin, conditional + 1);
+            max = std::min(max, conditional);
+            break;
+        case NoCondition:
+            break;
         }
-        auto pMaxIn = satisfiesConditional(pMax);
-        auto pMinIn = satisfiesConditional(pMin);
-        if (!pMaxIn)
+        if (min <= max && conditionalType != NoCondition)
         {
-            pMax = conditional - 1;
-        }
-        if (!pMinIn)
-        {
-            pMin = conditional + 1;
+            ret.push_back({min, max});
         }
         if (pMin <= pMax)
         {
-            ret.emplace_back(pMin, pMax);
+            ret.push_back({pMin, pMax});
         }
+
+        // merge abutting ranges, this is usually the case on the input, which keeps the number of
+        // ranges manageable.
+        // ranges cannot overlap, that would say that a value both satisfied (to be included in
+        // [pMin, pMax]) and didn't satisfy (to be included in [min, max]) the conditional
+        if (ret.size() == 2)
+        {
+            if (ret[0].first > ret[1].first)
+            {
+                std::swap(ret[0], ret[1]);
+            }
+            if (ret[1].first <= ret[0].second + 1)
+            {
+                ret[0].second = ret[1].second;
+                ret.pop_back();
+            }
+        }
+
         return ret;
     }
 
     static Instruction fromLine(std::string_view line)
     {
+        auto parseMatch = [](const auto& match)
+        {
+            auto instr = Instruction{.constant = toNum<long>(match.template get<1>().to_view())};
+            if (auto g = match.template get<3>(); g.size() > 0)
+            {
+                instr.conditional = toNum<long>(g.to_view());
+                instr.conditionalType = *match.template get<2>().begin() == '<'
+                                            ? ConditionalType::Less
+                                            : ConditionalType::Greater;
+            }
+            return instr;
+        };
         if (auto m = ctre::match<R"(acc = acc \+ (-?\d+)(?: if acc ([<>]) (-?\d+))?)">(line))
         {
-            auto ret = Instruction{.constant = toNum<long>(m.get<1>().to_view())};
-            if (auto g = m.get<3>(); g.size() > 0)
-            {
-                ret.conditional = toNum<long>(g.to_view());
-                ret.conditionalType =
-                    *m.get<2>().begin() == '<' ? ConditionalType::Less : ConditionalType::Greater;
-            }
-            return ret;
+            return parseMatch(m);
         }
         if (auto m = ctre::match<R"(acc = (-?\d+) - acc(?: if acc ([<>]) (-?\d+))?)">(line))
         {
-            auto ret = Instruction{.constant = toNum<long>(m.get<1>().to_view()), .subtract = true};
-            if (auto g = m.get<3>(); g.size() > 0)
-            {
-                ret.conditional = toNum<long>(g.to_view());
-                ret.conditionalType =
-                    *m.get<2>().begin() == '<' ? ConditionalType::Less : ConditionalType::Greater;
-            }
-            return ret;
+            auto instr = parseMatch(m);
+            instr.subtract = true;
+            return instr;
         }
         throw std::invalid_argument{"Could not parse input"};
     }
@@ -132,39 +139,36 @@ struct Instruction
 
 template <> Solution solve<Y, D>(std::istream& input)
 {
-    auto lines = readAllLines(input) | vw::transform(Instruction::fromLine) | toVec;
     constexpr long Target = 2026;
-    auto part1 =
-        rg::fold_left(lines, Target, [](auto acc, const auto& next) { return next.apply(acc); });
+
+    auto instructions = readAllLines(input) | vw::transform(Instruction::fromLine) | toVec;
+    Solution sol;
+
+    sol.part1 = rg::fold_left(instructions, Target, [](auto acc, const Instruction& next)
+                              { return next.stepForwards(acc); });
+
+    // Problem input is designed so that the possible set is often a contiguous range
     auto ranges = std::vector{std::make_pair(Target, Target)};
     auto nextRanges = decltype(ranges){};
-    for (const auto& instr : lines | vw::reverse)
+    for (const auto& instr : instructions | vw::reverse)
     {
+        // append range to reuse capacity and not reallocate each instruction
         nextRanges.append_range(
-            ranges | vw::transform([&](auto acc) { return instr.reverse(acc); }) | vw::join);
+            ranges | vw::transform([&](Range range) { return instr.stepBackwards(range); }) |
+            vw::join);
         std::swap(ranges, nextRanges);
         nextRanges.clear();
-        rg::sort(ranges);
-        auto cur = ranges.front();
-        for (auto p : ranges | vw::drop(1))
-        {
-            if (p.first <= cur.second + 1)
-            {
-                cur.second = std::max(p.second, cur.second);
-            }
-            else
-            {
-                nextRanges.push_back(cur);
-                cur = p;
-            }
-        }
-        nextRanges.push_back(cur);
-        std::swap(ranges, nextRanges);
-        nextRanges.clear();
+        // We could merge abutting ranges here, but on my input the merge in stepBackwards()
+        // catches almost everything, only having 10% more ranges at the end of the run.  The
+        // required sort and copy to eliminate them is 3x as long as the rest of the execution
+        // ranges cannot overlap since the forward function has only one output, so disjoint stays
+        // disjoint under preimage. Thus we don't have to worry about double counting by skipping
+        // the merge here
     }
 
-    auto part2 = rg::fold_left(
-        ranges | vw::transform([](auto p) { return p.second - p.first + 1; }), 0L, plus);
-    return {part1, part2};
+    auto rangeSize = [](Range r) { return r.second - r.first + 1; };
+    sol.part2 = rg::fold_left(ranges | vw::transform(rangeSize), 0L, plus);
+
+    return sol;
 }
 } // namespace aoc

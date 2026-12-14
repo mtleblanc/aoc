@@ -39,6 +39,13 @@ template <typename T, size_t N> struct InPlaceVector
         data[count++] = std::move(t);
     }
 
+    // NOLINTNEXTLINE
+    constexpr auto pop_back()
+    {
+        assert(count > 0);
+        --count;
+    }
+
     constexpr auto&& operator[](this auto&& self, size_t i)
     {
         return std::forward_like<decltype(self)>(self.data[i]);
