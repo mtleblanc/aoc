@@ -22,7 +22,7 @@ struct Room;
 
 using Coord = std::pair<long, long>;
 using Distances = std::map<std::pair<Coord, Coord>, long>;
-using RoomList = std::array<Room, std::numeric_limits<char>::max()>;
+using RoomList = std::array<Room, static_cast<size_t>(std::numeric_limits<char>::max()) + 1>;
 
 auto dijkstra(auto start, auto& neighbours)
 {
@@ -81,8 +81,7 @@ struct Graph
 
     void prune()
     {
-        auto hasEdge = vw::filter([&](Coord e) { return !neighbours(e).empty(); });
-        exteriorNodes = exteriorNodes | hasEdge | toVec;
+        std::erase_if(exteriorNodes, [&](Coord e) { return neighbours(e).empty(); });
     }
 };
 
@@ -255,11 +254,10 @@ struct RecursiveSolver
         top.recursiveStep();
         stepWidth *= width;
 
-        auto& distances = top.currentGraph;
-        auto leftExits =
-            distances.exits() | vw::filter([](auto c) { return c.second == 0; }) | toVec;
+        auto& graph = top.currentGraph;
+        auto leftExits = graph.exits() | vw::filter([](auto c) { return c.second == 0; }) | toVec;
         auto rightExits =
-            distances.exits() |
+            graph.exits() |
             vw::filter([stepWidth = stepWidth](auto c) { return c.second == stepWidth - 1; }) |
             toVec;
         if (leftExits.empty() || rightExits.empty())
@@ -271,7 +269,12 @@ struct RecursiveSolver
                            [&](auto p)
                            {
                                auto [from, to] = p;
-                               return distances.edges[{from, to}];
+                               auto it = graph.edges.find({from, to});
+                               if (it == graph.edges.end())
+                               {
+                                   return std::numeric_limits<long>::max();
+                               }
+                               return it->second;
                            }));
     }
 };
@@ -284,29 +287,28 @@ auto Room::findMundaneExits() -> void
         return std::make_pair(y, x);
     };
     auto width = solver->width;
-    interiorNodes = vw::cartesian_product(vw::iota(0L, width), vw::iota(0L, width)) |
-                    vw::filter([&](auto p) { return mundaneCell(p) == '.'; }) |
-                    vw::transform(toPair) | toVec;
+    interiorNodes.assign_range(vw::cartesian_product(vw::iota(0L, width), vw::iota(0L, width)) |
+                               vw::filter([&](auto p) { return mundaneCell(p) == '.'; }) |
+                               vw::transform(toPair));
     rg::sort(interiorNodes);
-    assert(rg::is_sorted(interiorNodes));
-    currentGraph.exteriorNodes = interiorNodes | vw::filter(isEdge(width)) | toVec;
+    currentGraph.exteriorNodes.assign_range(interiorNodes | vw::filter(isEdge(width)));
 }
 
 auto Room::findRecursiveExits() -> void
 {
     auto stepHeight = solver->stepWidth;
     auto width = solver->width;
-    interiorNodes = vw::cartesian_product(vw::iota(0L, width), vw::iota(0L, width)) |
-                    vw::transform(
-                        [&](auto p)
-                        {
-                            return solver->roomList[recursiveId(p)].recursiveGraph.exits() |
-                                   vw::transform([=](auto q) { return q + stepHeight * p; });
-                        }) |
-                    vw::join | toVec;
+    interiorNodes.assign_range(
+        vw::cartesian_product(vw::iota(0L, width), vw::iota(0L, width)) |
+        vw::transform(
+            [&](auto p)
+            {
+                return solver->roomList[recursiveId(p)].recursiveGraph.exits() |
+                       vw::transform([=](auto q) { return q + stepHeight * p; });
+            }) |
+        vw::join);
     rg::sort(interiorNodes);
-    assert(rg::is_sorted(interiorNodes));
-    currentGraph.exteriorNodes = interiorNodes | vw::filter(isEdge(stepHeight * width)) | toVec;
+    currentGraph.exteriorNodes.assign_range(interiorNodes | vw::filter(isEdge(stepHeight * width)));
 }
 
 auto Room::mundaneDistances(Coord start) const -> std::map<Coord, long>
@@ -381,10 +383,6 @@ auto parse(auto& lines)
     auto ret = std::vector<Room>{};
     for (auto it = lines.begin(); it != lines.end();)
     {
-        while (it != lines.end() && it->empty())
-        {
-            ++it;
-        }
         auto room = Room{};
         room.id = it->at(IdIndex);
         ++it;
@@ -413,6 +411,10 @@ auto parse(auto& lines)
             room.mundane.push_back(std::move(*it));
         }
         ret.push_back(std::move(room));
+        while (it != lines.end() && it->empty())
+        {
+            ++it;
+        }
     }
     return ret;
 }
