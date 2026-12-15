@@ -65,7 +65,7 @@ struct Graph
         edges.clear();
     }
 
-    [[nodiscard]] auto exits() const
+    [[nodiscard]] auto exits() const -> std::span<const Coord>
     {
         return exteriorNodes;
     }
