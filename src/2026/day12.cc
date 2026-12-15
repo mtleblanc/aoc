@@ -59,17 +59,14 @@ struct DistanceMap
         std::make_pair(std::numeric_limits<long>::min(), std::numeric_limits<long>::min());
     static constexpr auto maxCoord =
         std::make_pair(std::numeric_limits<long>::max(), std::numeric_limits<long>::max());
-    std::vector<Coord> leftExits;
-    std::vector<Coord> rightExits;
-    std::vector<Coord> upExits;
-    std::vector<Coord> downExits;
+
+    std::vector<Coord> exits_;
+    Distances distances;
+
     [[nodiscard]] auto exits() const
     {
-        return std::array{vw::all(leftExits), vw::all(rightExits), vw::all(upExits),
-                          vw::all(downExits)} |
-               vw::join;
+        return exits_;
     }
-    Distances distances;
 
     [[nodiscard]] auto neighbours(Coord coord) const
     {
@@ -80,10 +77,7 @@ struct DistanceMap
     void prune()
     {
         auto hasDistance = vw::filter([&](Coord e) { return !neighbours(e).empty(); });
-        leftExits = leftExits | hasDistance | toVec;
-        rightExits = rightExits | hasDistance | toVec;
-        upExits = upExits | hasDistance | toVec;
-        downExits = downExits | hasDistance | toVec;
+        exits_ = exits_ | hasDistance | toVec;
     }
 };
 
@@ -126,7 +120,6 @@ struct Room
         h = std::ssize(mundane);
         assert(h > 0);
         w = std::ssize(mundane.front());
-        auto trailingEdge = w - 1;
 
         auto nodes = vw::cartesian_product(vw::iota(0L, h), vw::iota(0L, w)) |
                      vw::filter([&](auto p) { return mundaneCell(p) == '.'; }) |
@@ -137,12 +130,7 @@ struct Room
                              return std::make_pair(y, x);
                          }) |
                      toVec;
-
-        map.leftExits = nodes | vw::filter([](auto p) { return p.second == 0L; }) | toVec;
-        map.rightExits =
-            nodes | vw::filter([=](auto p) { return p.second == trailingEdge; }) | toVec;
-        map.upExits = nodes | vw::filter([](auto p) { return p.first == 0L; }) | toVec;
-        map.downExits = nodes | vw::filter([=](auto p) { return p.first == trailingEdge; }) | toVec;
+        map.exits_ = nodes | vw::filter(isEdge(w)) | toVec;
     }
 
     auto dfsFrom(Coord start)
@@ -194,7 +182,6 @@ struct Room
         {
             stepHeight *= h;
         }
-        auto trailingEdge = stepHeight * h - 1;
         auto nodes = vw::cartesian_product(vw::iota(0L, h), vw::iota(0L, w)) |
                      vw::transform(
                          [&](auto p)
@@ -203,11 +190,7 @@ struct Room
                                     vw::transform([=](auto q) { return q + stepHeight * p; });
                          }) |
                      vw::join | toVec;
-        map.leftExits = nodes | vw::filter([](auto p) { return p.second == 0L; }) | toVec;
-        map.rightExits =
-            nodes | vw::filter([=](auto p) { return p.second == trailingEdge; }) | toVec;
-        map.upExits = nodes | vw::filter([](auto p) { return p.first == 0L; }) | toVec;
-        map.downExits = nodes | vw::filter([=](auto p) { return p.first == trailingEdge; }) | toVec;
+        map.exits_ = nodes | vw::filter(isEdge(stepHeight * h)) | toVec;
     }
 
     [[nodiscard]] auto dijkstraFrom(Coord start, const RoomList& rooms, int step) const
@@ -367,7 +350,12 @@ template <> Solution solve<Y, D>(std::istream& input)
     auto& top = roomList['T'];
     top.buildRecursive(roomList, Recursions);
     auto& distances = top.distances.back();
-    auto part1 = rg::min(vw::cartesian_product(distances.leftExits, distances.rightExits) |
+    auto sz =
+        static_cast<long>(std::pow(static_cast<double>(top.recursive.size()), Recursions + 2));
+    auto leftExits = distances.exits() | vw::filter([](auto c) { return c.second == 0; }) | toVec;
+    auto rightExits =
+        distances.exits() | vw::filter([=](auto c) { return c.second == sz - 1; }) | toVec;
+    auto part1 = rg::min(vw::cartesian_product(leftExits, rightExits) |
                          vw::transform(
                              [&](auto p)
                              {
