@@ -3,7 +3,6 @@
 #include "util.hh"
 #include <algorithm>
 #include <cassert>
-#include <cmath>
 #include <functional>
 #include <map>
 #include <stdexcept>
@@ -53,7 +52,7 @@ auto dijkstra(auto start, auto& neighbours)
     return distances;
 }
 
-struct DistanceMap
+struct Graph
 {
     static constexpr auto minCoord =
         std::make_pair(std::numeric_limits<long>::min(), std::numeric_limits<long>::min());
@@ -62,6 +61,12 @@ struct DistanceMap
 
     std::vector<Coord> exits_;
     Distances distances;
+
+    auto clear()
+    {
+        exits_.clear();
+        distances.clear();
+    }
 
     [[nodiscard]] auto exits() const
     {
@@ -81,23 +86,28 @@ struct DistanceMap
     }
 };
 
+struct RecursiveSolver;
+
 struct Room
 {
     char id{};
-    long h{};
-    long w{};
     std::vector<std::string> recursive;
     std::vector<std::string> mundane;
 
-    std::vector<DistanceMap> distances;
+    Graph currentGraph;
+    Graph recursiveGraph;
 
-    auto recursiveId(auto p)
+    std::vector<Coord> interiorNodes;
+
+    RecursiveSolver* solver;
+
+    [[nodiscard]] auto recursiveId(auto p) const
     {
         auto [y, x] = p;
         return recursive[y][x];
     }
 
-    auto mundaneCell(auto p)
+    [[nodiscard]] auto mundaneCell(auto p) const
     {
         auto [y, x] = p;
         return mundane[y][x];
@@ -114,52 +124,12 @@ struct Room
         { return std::max(c.first, c.second) <= size - 1 && std::min(c.first, c.second) >= 0; };
     }
 
-    auto findMundaneExits(auto& map)
+    auto populateDistances(auto&& distanceFromNodeFunction)
     {
-
-        h = std::ssize(mundane);
-        assert(h > 0);
-        w = std::ssize(mundane.front());
-
-        auto nodes = vw::cartesian_product(vw::iota(0L, h), vw::iota(0L, w)) |
-                     vw::filter([&](auto p) { return mundaneCell(p) == '.'; }) |
-                     vw::transform(
-                         [](auto p)
-                         {
-                             auto [y, x] = p;
-                             return std::make_pair(y, x);
-                         }) |
-                     toVec;
-        map.exits_ = nodes | vw::filter(isEdge(w)) | toVec;
-    }
-
-    auto dfsFrom(Coord start)
-    {
-        auto neighbours = [&](auto coord) -> std::map<Coord, long>
+        for (auto start : currentGraph.exits())
         {
-            auto ret = std::map<Coord, long>{};
-            for (auto c : DIRS4 | vw::transform([=](auto dir) { return coord + dir; }))
-            {
-                if (isInBounds(w)(c) && mundaneCell(c) == '.')
-                {
-                    ret[c] = 1;
-                }
-            }
-            return ret;
-        };
-        return dijkstra(start, neighbours);
-    }
-
-    auto populateMundaneDistance()
-    {
-        assert(distances.empty());
-        auto& map = distances.emplace_back();
-        findMundaneExits(map);
-
-        for (auto start : map.exits())
-        {
-            auto distances = dfsFrom(start);
-            for (auto exit : map.exits())
+            auto distances = distanceFromNodeFunction(start);
+            for (auto exit : currentGraph.exits())
             {
                 if (exit == start)
                 {
@@ -168,101 +138,232 @@ struct Room
                 auto it = distances.find(exit);
                 if (it != distances.end())
                 {
-                    map.distances[{start, exit}] = it->second;
+                    currentGraph.distances[{start, exit}] = it->second;
                 }
             }
         }
-        map.prune();
+        currentGraph.prune();
     }
 
-    auto findRecursiveExits(const RoomList& rooms, int step, DistanceMap& map)
+    auto findMundaneExits() -> void;
+    [[nodiscard]] auto dfsFrom(Coord start) const -> std::map<Coord, long>;
+
+    auto mundaneStep()
     {
-        auto stepHeight = h;
-        for (auto s = step; s > 0; s--)
-        {
-            stepHeight *= h;
-        }
-        auto nodes = vw::cartesian_product(vw::iota(0L, h), vw::iota(0L, w)) |
-                     vw::transform(
-                         [&](auto p)
-                         {
-                             return rooms[recursiveId(p)].distances[step].exits() |
-                                    vw::transform([=](auto q) { return q + stepHeight * p; });
-                         }) |
-                     vw::join | toVec;
-        map.exits_ = nodes | vw::filter(isEdge(stepHeight * h)) | toVec;
+        findMundaneExits();
+        populateDistances([&](auto coord) { return dfsFrom(coord); });
     }
 
-    [[nodiscard]] auto dijkstraFrom(Coord start, const RoomList& rooms, int step) const
-    {
-        const auto stepHeight = static_cast<long>(pow(static_cast<double>(h), step + 1));
-        auto neighbours = [&](Coord coord)
-        {
-            auto ret = std::map<Coord, long>{};
-            auto [y, x] = coord;
-            auto recursiveY = y / stepHeight;
-            auto recursiveX = x / stepHeight;
-            if (std::min(recursiveX, recursiveY) < 0 || std::max(recursiveX, recursiveY) >= h)
-            {
-                return ret;
-            }
-            const auto& recursiveRoom = rooms[recursive[recursiveY][recursiveX]];
-            auto local = std::make_pair(y % stepHeight, x % stepHeight);
-            auto neighbours = recursiveRoom.distances[step].neighbours(local);
-            if (neighbours.empty())
-            {
-                return ret;
-            }
-            for (auto [edge, length] : neighbours)
-            {
-                auto [from, to] = edge;
-                ret[coord + to - from] = length;
-            }
-            if (local.first == 0 && coord.first != 0)
-            {
-                ret[{coord.first - 1, coord.second}] = 1;
-            }
-            if (local.second == 0 && coord.second != 0)
-            {
-                ret[{coord.first, coord.second - 1}] = 1;
-            }
-            if (local.first == stepHeight - 1 && recursiveY != h - 1)
-            {
-                ret[{coord.first + 1, coord.second}] = 1;
-            }
-            if (local.second == stepHeight - 1 && recursiveX != h - 1)
-            {
-                ret[{coord.first, coord.second + 1}] = 1;
-            }
-            return ret;
-        };
-        return dijkstra(start, neighbours);
-    }
+    auto findRecursiveExits() -> void;
+    [[nodiscard]] auto dijkstraFrom(Coord start) const -> std::map<Coord, long>;
 
-    auto buildRecursive(RoomList& rooms, int step)
+    auto recursiveStep()
     {
-        assert(std::ssize(distances) == step + 1);
-        auto& map = distances.emplace_back();
-        findRecursiveExits(rooms, step, map);
-        for (auto start : map.exits())
-        {
-            auto fromStart = dijkstraFrom(start, rooms, step);
-            for (auto exit : map.exits())
-            {
-                if (exit == start)
-                {
-                    continue;
-                }
-                auto it = fromStart.find(exit);
-                if (it != fromStart.end())
-                {
-                    map.distances[{start, exit}] = it->second;
-                }
-            }
-        }
-        map.prune();
+        findRecursiveExits();
+        populateDistances([&](auto coord) { return dijkstraFrom(coord); });
     }
 };
+
+struct RecursiveSolver
+{
+    static constexpr auto Recursions = 8;
+
+    RoomList roomList;
+    std::vector<char> roomIds;
+    long width{};
+    long stepWidth{1L};
+
+    [[nodiscard]] auto rooms()
+    {
+        return roomIds | vw::transform([&](auto c) -> auto& { return roomList[c]; });
+    }
+
+    [[nodiscard]] auto rooms() const
+    {
+        return roomIds | vw::transform([&](auto c) -> auto& { return roomList[c]; });
+    }
+
+    auto addRoom(Room room)
+    {
+        if (room.id < 0)
+        {
+            throw std::invalid_argument{"Negative (non-ascii) id for room"};
+        }
+
+        auto isRectangular = [](const auto& list)
+        {
+            auto v = list | vw::transform(rg::size);
+            return rg::adjacent_find(v, rg::not_equal_to{}) == v.end();
+        };
+        if (!isRectangular(room.mundane) || !isRectangular(room.recursive))
+        {
+            throw std::invalid_argument{"Non-rectangular room"};
+        }
+
+        if (width == 0)
+        {
+            width = std::ssize(room.mundane);
+            if (width == 0)
+            {
+                throw std::invalid_argument{"Empty mundane"};
+            }
+        }
+
+        if (std::ssize(room.mundane) != width || std::ssize(room.recursive) != width ||
+            std::ssize(room.mundane.front()) != width ||
+            std::ssize(room.recursive.front()) != width)
+        {
+            // we could handle non-square rectangular rooms if they all had the same dimensions, and
+            // different dimensions on recursive and mundane, but the input has all squares so we
+            // simplify by only tracking width
+            throw std::invalid_argument{"Differing dimensions"};
+        }
+
+        room.solver = this;
+        roomIds.push_back(room.id);
+        roomList[room.id] = std::move(room);
+    }
+
+    auto nextStep()
+    {
+        for (auto& r : rooms())
+        {
+            std::swap(r.currentGraph, r.recursiveGraph);
+            r.currentGraph.clear();
+        }
+        stepWidth *= width;
+    }
+
+    auto solve()
+    {
+        for (auto& r : rooms())
+        {
+            r.mundaneStep();
+        }
+        nextStep();
+
+        for (auto i = 0; i < Recursions; ++i)
+        {
+            for (auto& r : rooms())
+            {
+                r.recursiveStep();
+            }
+            nextStep();
+        }
+
+        auto& top = roomList['T'];
+        top.recursiveStep();
+        stepWidth *= width;
+
+        auto& distances = top.currentGraph;
+        auto leftExits =
+            distances.exits() | vw::filter([](auto c) { return c.second == 0; }) | toVec;
+        auto rightExits =
+            distances.exits() |
+            vw::filter([stepWidth = stepWidth](auto c) { return c.second == stepWidth - 1; }) |
+            toVec;
+        return rg::min(vw::cartesian_product(leftExits, rightExits) |
+                       vw::transform(
+                           [&](auto p)
+                           {
+                               auto [from, to] = p;
+                               return distances.distances[{from, to}];
+                           }));
+    }
+};
+
+auto Room::findMundaneExits() -> void
+{
+    auto toPair = [](auto p)
+    {
+        auto [y, x] = p;
+        return std::make_pair(y, x);
+    };
+    auto width = solver->width;
+    interiorNodes = vw::cartesian_product(vw::iota(0L, width), vw::iota(0L, width)) |
+                    vw::filter([&](auto p) { return mundaneCell(p) == '.'; }) |
+                    vw::transform(toPair) | toVec;
+    currentGraph.exits_ = interiorNodes | vw::filter(isEdge(width)) | toVec;
+}
+
+auto Room::findRecursiveExits() -> void
+{
+    auto stepHeight = solver->stepWidth;
+    auto width = solver->width;
+    interiorNodes = vw::cartesian_product(vw::iota(0L, width), vw::iota(0L, width)) |
+                    vw::transform(
+                        [&](auto p)
+                        {
+                            return solver->roomList[recursiveId(p)].recursiveGraph.exits() |
+                                   vw::transform([=](auto q) { return q + stepHeight * p; });
+                        }) |
+                    vw::join | toVec;
+    currentGraph.exits_ = interiorNodes | vw::filter(isEdge(stepHeight * width)) | toVec;
+}
+
+auto Room::dfsFrom(Coord start) const -> std::map<Coord, long>
+{
+    auto neighbours = [&](auto coord) -> std::map<Coord, long>
+    {
+        auto ret = std::map<Coord, long>{};
+        for (auto c : DIRS4 | vw::transform([=](auto dir) { return coord + dir; }))
+        {
+            if (isInBounds(solver->width)(c) && mundaneCell(c) == '.')
+            {
+                ret[c] = 1;
+            }
+        }
+        return ret;
+    };
+    return dijkstra(start, neighbours);
+}
+
+auto Room::dijkstraFrom(Coord start) const -> std::map<Coord, long>
+{
+    auto stepWidth = solver->stepWidth;
+    auto width = solver->width;
+    auto neighbours = [&, stepWidth, width](Coord coord)
+    {
+        auto ret = std::map<Coord, long>{};
+        auto [y, x] = coord;
+        auto recursiveY = y / stepWidth;
+        auto recursiveX = x / stepWidth;
+        if (std::min(recursiveX, recursiveY) < 0 || std::max(recursiveX, recursiveY) >= width)
+        {
+            return ret;
+        }
+        const auto& recursiveRoom = solver->roomList[recursive[recursiveY][recursiveX]];
+        auto local = std::make_pair(y % stepWidth, x % stepWidth);
+        auto neighbours = recursiveRoom.recursiveGraph.neighbours(local);
+        if (neighbours.empty())
+        {
+            return ret;
+        }
+        for (auto [edge, length] : neighbours)
+        {
+            auto [from, to] = edge;
+            ret[coord + to - from] = length;
+        }
+        if (local.first == 0 && coord.first != 0)
+        {
+            ret[{coord.first - 1, coord.second}] = 1;
+        }
+        if (local.second == 0 && coord.second != 0)
+        {
+            ret[{coord.first, coord.second - 1}] = 1;
+        }
+        if (local.first == stepWidth - 1 && recursiveY != width - 1)
+        {
+            ret[{coord.first + 1, coord.second}] = 1;
+        }
+        if (local.second == stepWidth - 1 && recursiveX != width - 1)
+        {
+            ret[{coord.first, coord.second + 1}] = 1;
+        }
+        return ret;
+    };
+    return dijkstra(start, neighbours);
+}
 
 auto parse(auto& lines)
 {
@@ -306,63 +407,13 @@ auto parse(auto& lines)
     return ret;
 }
 
-[[maybe_unused]] auto allLengthsSame(std::vector<std::string> Room::* mp,
-                                     const std::vector<Room>& list)
-{
-    auto widths = list | vw::transform(mp) | vw::join | vw::transform(rg::size);
-    auto heights = list | vw::transform(mp) | vw::transform(rg::size);
-    return rg::adjacent_find(widths, rg::not_equal_to{}) == widths.end() &&
-           rg::adjacent_find(heights, rg::not_equal_to{}) == heights.end();
-}
 } // namespace
 
 template <> Solution solve<Y, D>(std::istream& input)
 {
-    constexpr auto Recursions = 8;
     auto lines = readAllLines(input);
-    auto rooms = parse(lines);
-    assert(rooms.size() > 0);
-    assert(allLengthsSame(&Room::mundane, rooms));
-    assert(allLengthsSame(&Room::recursive, rooms));
-    [[maybe_unused]] auto h = rooms.front().mundane.front().size();
-    assert(h == rooms.front().mundane.size());
-    assert(h == rooms.front().recursive.size());
-    assert(h == rooms.front().recursive.front().size());
-    auto roomList = RoomList{};
-    for (auto& r : rooms)
-    {
-        r.populateMundaneDistance();
-        assert(r.id > 0);
-        roomList[r.id] = std::move(r);
-    }
-
-    for (auto i = 0; i < Recursions; ++i)
-    {
-        for (auto& r : roomList)
-        {
-            if (r.id == 0)
-            {
-                continue;
-            }
-            r.buildRecursive(roomList, i);
-        }
-    }
-    auto& top = roomList['T'];
-    top.buildRecursive(roomList, Recursions);
-    auto& distances = top.distances.back();
-    auto sz =
-        static_cast<long>(std::pow(static_cast<double>(top.recursive.size()), Recursions + 2));
-    auto leftExits = distances.exits() | vw::filter([](auto c) { return c.second == 0; }) | toVec;
-    auto rightExits =
-        distances.exits() | vw::filter([=](auto c) { return c.second == sz - 1; }) | toVec;
-    auto part1 = rg::min(vw::cartesian_product(leftExits, rightExits) |
-                         vw::transform(
-                             [&](auto p)
-                             {
-                                 auto [from, to] = p;
-                                 return distances.distances[{from, to}];
-                             }));
-
-    return {part1};
+    auto solver = RecursiveSolver{};
+    rg::for_each(parse(lines), [&](auto& room) { solver.addRoom(std::move(room)); });
+    return {solver.solve()};
 }
 } // namespace aoc
