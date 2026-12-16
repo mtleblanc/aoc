@@ -1,5 +1,6 @@
 #include "aoc.hh"
 #include "coords.hh"
+#include "graph.hh"
 #include "util.hh"
 #include <algorithm>
 #include <cassert>
@@ -25,34 +26,6 @@ using Neighbour = std::pair<Coord, long>;
 using Edges = std::flat_map<Coord, std::vector<Neighbour>>;
 using Distances = std::flat_map<Coord, long>;
 using RoomList = std::array<Room, static_cast<size_t>(std::numeric_limits<char>::max()) + 1>;
-
-auto dijkstra(auto start, auto& neighbours)
-{
-    auto frontier = std::vector{std::make_pair(0L, start)};
-    auto distances = Distances{{start, 0L}};
-    while (!frontier.empty())
-    {
-        rg::pop_heap(frontier, std::greater{});
-        auto cur = std::move(frontier.back());
-        frontier.pop_back();
-        auto [dist, current] = cur;
-        if (distances[current] < dist)
-        {
-            continue;
-        }
-        for (auto [neighbour, len] : neighbours(current))
-        {
-            auto [it, inserted] = distances.try_emplace(neighbour, dist + len);
-            if (inserted || it->second > dist + len)
-            {
-                it->second = dist + len;
-                frontier.emplace_back(dist + len, neighbour);
-                rg::push_heap(frontier, std::greater{});
-            }
-        }
-    }
-    return distances;
-}
 
 struct Graph
 {

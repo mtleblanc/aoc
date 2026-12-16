@@ -1,4 +1,5 @@
 #include "aoc.hh"
+#include "graph.hh"
 #include "inplace_vector.hh"
 #include "util.hh"
 #include <algorithm>
@@ -7,7 +8,6 @@
 #include <functional>
 #include <limits>
 #include <ranges>
-#include <stdexcept>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -127,46 +127,13 @@ struct AStarSolver
 
     [[nodiscard]] auto search() const
     {
-        constexpr auto first = [](const auto& pair) { return pair.first; };
 
-        auto coords = findAllIndices(maze, Robot) | rg::to<CoordList>();
-        auto g = DistanceMap{std::make_pair(coords, 0)};
-        auto frontier = std::vector{std::make_pair(h(coords), coords)};
+        auto start = findAllIndices(maze, Robot) | rg::to<CoordList>();
 
-        while (!frontier.empty())
-        {
-            auto [f, cur] = frontier.front();
-            rg::pop_heap(frontier, std::greater{}, first);
-            frontier.pop_back();
-            auto dist = g[cur];
-
-            // h is only 0 when all robots are at the shelter, so we have a solution
-            if (h(cur) == 0)
-            {
-                return dist;
-            }
-
-            // we found a better path to this node.  Lazy deletion
-            if (f > dist + h(cur))
-            {
-                continue;
-            }
-
-            ++dist;
-            for (const auto& next : nextCoords(cur))
-            {
-                auto [it, inserted] = g.try_emplace(next);
-                auto& nextDist = it->second;
-                if (inserted || dist < nextDist)
-                {
-                    nextDist = dist;
-                    frontier.emplace_back(dist + h(next), next);
-                    rg::push_heap(frontier, std::greater{}, first);
-                }
-            }
-        }
-
-        throw std::invalid_argument{"No solution"};
+        auto [t, d, g] = aStar<CoordList, long, DistanceMap>(
+            start, [&](const auto& cs) { return nextCoords(cs); },
+            [&](const auto& cs) { return h(cs) == 0; }, [&](const auto& cs) { return h(cs); });
+        return d;
     }
 };
 
