@@ -367,7 +367,10 @@ auto Room::recursiveDistances(Coord start) const -> Distances
         }
         return ret;
     };
-    return dijkstra(start, neighbours);
+
+    auto search = searchRange(start, std::move(neighbours));
+    std::ignore = rg::distance(search);
+    return std::move(search.g);
 }
 
 auto parse(auto& lines)

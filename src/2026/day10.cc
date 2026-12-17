@@ -102,12 +102,6 @@ struct AStarSolver
             0L, plus);
     }
 
-    [[nodiscard]] auto h(const CoordList& coords) const
-    {
-        return rg::max(coords |
-                       vw::transform([&](auto coord) { return individualDistances[coord]; }));
-    }
-
     [[nodiscard]] auto moveForward(Direction dir) const
     {
         return [this, dir](Coord coord) -> Coord
@@ -117,23 +111,34 @@ struct AStarSolver
         };
     }
 
-    [[nodiscard]] auto nextCoords(const CoordList& coords) const
-    {
-        return directions |
-               vw::transform(
-                   [&](Direction dir) -> CoordList
-                   { return vw::transform(coords, moveForward(dir)) | rg::to<CoordList>(); });
-    }
-
     [[nodiscard]] auto search() const
     {
+        auto h = [&](const CoordList& coords)
+        {
+            return rg::max(coords |
+                           vw::transform([&](auto coord) { return individualDistances[coord]; }));
+        };
+
+        auto nextCoords = [&](const CoordList& coords)
+        {
+            return directions |
+                   vw::transform(
+                       [&](auto dir)
+                       { return vw::transform(coords, moveForward(dir)) | rg::to<CoordList>(); });
+        };
+
+        auto proj = [](const auto& p) { return p.second; };
 
         auto start = findAllIndices(maze, Robot) | rg::to<CoordList>();
 
-        auto [t, d, g] = aStar<CoordList, long, DistanceMap>(
-            start, [&](const auto& cs) { return nextCoords(cs); },
-            [&](const auto& cs) { return h(cs) == 0; }, [&](const auto& cs) { return h(cs); });
-        return d;
+        auto aStar = searchRange<CoordList, long, DistanceMap>(start, nextCoords, h);
+        auto target = rg::find_if(
+            aStar.begin(), aStar.end(), [&](const auto& cs) { return h(cs) == 0; }, proj);
+        if (target == aStar.end())
+        {
+            throw std::out_of_range{"No path to target"};
+        }
+        return (*target).first;
     }
 };
 
