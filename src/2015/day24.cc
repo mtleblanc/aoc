@@ -1,6 +1,7 @@
 #include "aoc.hh"
 #include <algorithm>
 #include <optional>
+#include <ranges>
 #include <span>
 
 /* https://adventofcode.com/2015/day/24
@@ -23,7 +24,9 @@ ssize_t pack(std::span<ssize_t> vals, ssize_t target)
     // value: smallest product of sizes
     std::vector<std::vector<std::optional<ssize_t>>> dp;
     std::optional<ssize_t> smallestGroupFound;
-    for (auto v : vals)
+    // assumes input is sorted in ascending order, we want small sets so use big elements first.
+    // long overflows (UB) on some indices later made redundant if we go in ascending order
+    for (auto v : vals | std::views::reverse)
     {
         if (v > target)
         {
