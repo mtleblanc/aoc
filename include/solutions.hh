@@ -5,6 +5,10 @@ namespace aoc
 {
 
 // NOLINTBEGIN (cppcoreguidelines-avoid-magic-numbers)
+template <> struct SolutionType<2015, 11>
+{
+    using type = StringSolution;
+};
 template <> struct SolutionType<2016, 2>
 {
     using type = StringSolution;
