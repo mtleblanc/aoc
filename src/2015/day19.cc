@@ -1,4 +1,5 @@
 #include "aoc.hh"
+#include "util.hh"
 #include <algorithm>
 #include <map>
 #include <ranges>
@@ -15,12 +16,13 @@ constexpr size_t DAY = 19;
 
 namespace
 {
-auto part1(const std::multimap<std::string, std::string, std::less<>>& productions,
-           std::string_view target)
+using Productions = std::multimap<std::string, std::string, std::less<>>;
+
+auto part1(const Productions& productions, std::string_view target)
 {
     std::set<std::string> seen;
 
-    for (ssize_t i{}; i < std::ssize(target); ++i)
+    for (int i{}; i < isize(target); ++i)
     {
         auto search = std::string_view{&target[i], 1};
         auto ps = productions.equal_range(search);
@@ -32,7 +34,7 @@ auto part1(const std::multimap<std::string, std::string, std::less<>>& productio
             produced.append(target.substr(i + 1));
             seen.insert(std::move(produced));
         }
-        if (i + 1 < std::ssize(target))
+        if (i + 1 < isize(target))
         {
             auto search = std::string_view{&target[i], 2};
             auto ps = productions.equal_range(search);
@@ -47,16 +49,16 @@ auto part1(const std::multimap<std::string, std::string, std::less<>>& productio
             }
         }
     }
-    return std::ssize(seen);
+    return isize(seen);
 }
 
 struct EarleyState
 {
     using Production = const std::pair<const std::string, std::string>;
-    ssize_t origin{};
+    int origin{};
     Production* production;
-    ssize_t progress{};
-    ssize_t depth{1};
+    int progress{};
+    int depth{1};
 
     auto operator<=>(const EarleyState& o) const
     {
@@ -71,26 +73,25 @@ struct EarleyState
 
     [[nodiscard]] auto isComplete() const
     {
-        return progress == std::ssize(production->second);
+        return progress == isize(production->second);
     }
     [[nodiscard]] std::string next() const
     {
         return production->second.substr(progress, 1);
     }
 
-    EarleyState(Production& production, ssize_t origin = 0, ssize_t progress = 0, ssize_t depth = 1)
+    EarleyState(Production& production, int origin = 0, int progress = 0, int depth = 1)
         : origin{origin}, production{&production}, progress{progress}, depth{depth}
     {
     }
 
-    EarleyState(Production* production, ssize_t origin = 0, ssize_t progress = 0, ssize_t depth = 1)
+    EarleyState(Production* production, int origin = 0, int progress = 0, int depth = 1)
         : origin{origin}, production{production}, progress{progress}, depth{depth}
     {
     }
 
-    [[nodiscard]] EarleyState scan(ssize_t d = 0) const
+    [[nodiscard]] EarleyState scan(int d = 0) const
     {
-        (void)d;
         return EarleyState{production, origin, progress + 1, depth + d};
     }
 
@@ -105,17 +106,16 @@ struct EarleyState
 
 struct EarleyParser
 {
-    const std::multimap<std::string, std::string, std::less<>>* productions;
+    const Productions* productions;
     std::string_view target;
     std::vector<std::vector<EarleyState>> states;
 
-    EarleyParser(const std::multimap<std::string, std::string, std::less<>>& productions,
-                 std::string_view target)
+    EarleyParser(const Productions& productions, std::string_view target)
         : productions{&productions}, target{target}, states(target.size() + 1)
     {
     }
 
-    auto add(EarleyState state, ssize_t k)
+    auto add(EarleyState state, int k)
     {
         if (std::ranges::contains(states[k], state))
         {
@@ -126,7 +126,7 @@ struct EarleyParser
         return true;
     };
 
-    auto predict(EarleyState state, ssize_t k)
+    auto predict(EarleyState state, int k)
     {
         if (state.isComplete())
         {
@@ -140,7 +140,7 @@ struct EarleyParser
             add(predicted, k);
         }
     };
-    auto scan(auto state, ssize_t k)
+    auto scan(auto state, int k)
     {
         if (state.isComplete())
         {
@@ -154,14 +154,14 @@ struct EarleyParser
         auto scanned = state.scan();
         add(scanned, k + 1);
     };
-    auto complete(auto state, auto k)
+    auto complete(auto state, int k)
     {
         if (!state.isComplete())
         {
             return;
         }
         auto n = state.production->first;
-        for (ssize_t i{}; i < std::ssize(states[state.origin]); ++i)
+        for (int i{}; i < isize(states[state.origin]); ++i)
         {
             auto s = states[state.origin][i];
             if (s.isComplete())
@@ -186,24 +186,26 @@ struct EarleyParser
             states[0].push_back(state);
         }
 
-        for (ssize_t k{}; k < std::ssize(states); ++k)
+        for (auto [k, statesK] : vw::enumerate(states))
         {
-            for (ssize_t current{}; current < std::ssize(states[k]); ++current)
+            // can't be a range for, statesK changes size in body
+            for (auto index = 0; index < isize(statesK); ++index)
             {
-                auto state = states[k][current];
-                predict(state, k);
-                if (k + 1 < std::ssize(states))
+                // as above, copy since the below actions can resize statesK
+                auto state = statesK[index];
+                predict(state, narrow(k));
+                if (k + 1 < isize(states))
                 {
-                    scan(state, k);
+                    scan(state, narrow(k));
                 }
-                complete(state, k);
+                complete(state, narrow(k));
             }
         }
         return std::ranges::any_of(states.back(), [](auto s)
                                    { return s.production->first == "e" && s.isComplete(); });
     }
 
-    ssize_t depth()
+    int depth()
     {
         auto parses =
             states.back() |
@@ -224,8 +226,9 @@ template <> SsizeSolution solve<YEAR, DAY>(std::istream& input)
         auto [a, b] = result->values();
         return std::pair{std::move(a), std::move(b)};
     };
-    std::multimap<std::string, std::string, std::less<>> productions;
-    for (const auto& line : lines | std::views::take_while([](const auto& s) { return !s.empty(); }))
+    Productions productions;
+    for (const auto& line :
+         lines | std::views::take_while([](const auto& s) { return !s.empty(); }))
     {
         auto [a, b] = toProduction(line);
         productions.emplace(std::move(a), std::move(b));

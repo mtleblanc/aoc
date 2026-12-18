@@ -1,6 +1,7 @@
 #pragma once
 
 #include <bitset>
+#include <cassert>
 #include <charconv>
 #include <ctre.hpp>
 #include <iomanip>
@@ -24,6 +25,16 @@ constexpr inline auto plus = std::plus<>{};
 constexpr inline auto times = std::multiplies<>{};
 constexpr inline auto eq = std::equal_to<>{};
 constexpr inline auto toVec = std::ranges::to<std::vector>();
+
+// TODO: make this work for more than just ptrdiff_t
+template <std::integral T = int> T narrow(ptrdiff_t n)
+{
+    assert(n <= static_cast<ptrdiff_t>(std::numeric_limits<T>::max()) &&
+           n >= static_cast<ptrdiff_t>(std::numeric_limits<T>::min()));
+    return static_cast<T>(n);
+}
+
+constexpr auto isize = [](const auto& r) { return narrow<int>(std::ssize(r)); };
 
 constexpr auto findAllIndicesIf(auto&& rng, auto&& pred)
 {
