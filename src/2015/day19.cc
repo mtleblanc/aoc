@@ -16,6 +16,8 @@ constexpr size_t DAY = 19;
 
 namespace
 {
+using std::string_view;
+
 using Productions = std::multimap<std::string, std::string, std::less<>>;
 
 auto part1(const Productions& productions, std::string_view target)
@@ -107,11 +109,12 @@ struct EarleyState
 struct EarleyParser
 {
     const Productions* productions;
+    std::string_view start;
     std::string_view target;
     std::vector<std::vector<EarleyState>> states;
 
-    EarleyParser(const Productions& productions, std::string_view target)
-        : productions{&productions}, target{target}, states(target.size() + 1)
+    EarleyParser(const Productions& productions, std::string_view target, std::string_view start)
+        : productions{&productions}, start{start}, target{target}, states(target.size() + 1)
     {
     }
 
@@ -179,7 +182,7 @@ struct EarleyParser
 
     bool parse()
     {
-        auto initial = productions->equal_range("e");
+        auto initial = productions->equal_range(start);
         for (auto it = initial.first; it != initial.second; ++it)
         {
             auto state = EarleyState{*it};
@@ -201,16 +204,55 @@ struct EarleyParser
                 complete(state, narrow(k));
             }
         }
-        return std::ranges::any_of(states.back(), [](auto s)
-                                   { return s.production->first == "e" && s.isComplete(); });
+        return std::ranges::any_of(states.back(), [start = start](auto s)
+                                   { return s.production->first == start && s.isComplete(); });
     }
 
     int depth()
     {
         auto parses =
             states.back() |
-            std::views::filter([](auto s) { return s.production->first == "e" && s.isComplete(); });
+            std::views::filter([start = start](auto s)
+                               { return s.production->first == start && s.isComplete(); });
         return parses.empty() ? 0 : std::ranges::min(parses, {}, &EarleyState::depth).depth;
+    }
+};
+
+struct Lexer
+{
+    std::map<std::string, char> symbols;
+    char next{};
+
+    auto lex(std::string_view input)
+    {
+        assert(!input.empty());
+        auto token = std::string{};
+        if (input.size() < 2 || input[1] <= 'Z')
+        {
+            token = input.substr(0, 1);
+        }
+        else
+        {
+            token = input.substr(0, 2);
+        }
+        auto [it, inserted] = symbols.try_emplace(token);
+        if (inserted)
+        {
+            it->second = next++;
+        }
+        return std::make_tuple(it->second, isize(token));
+    }
+
+    auto lexAll(std::string_view input)
+    {
+        auto ret = std::string{};
+        while (!input.empty())
+        {
+            auto [c, consumed] = lex(input);
+            ret.push_back(c);
+            input.remove_prefix(consumed);
+        }
+        return ret;
     }
 };
 
@@ -234,7 +276,22 @@ template <> SsizeSolution solve<YEAR, DAY>(std::istream& input)
         productions.emplace(std::move(a), std::move(b));
     }
 
-    EarleyParser parser{productions, target};
+    Lexer lexer;
+    auto lexedProductions = productions |
+                            vw::transform(
+                                [&](const auto& p)
+                                {
+                                    auto& [lhs, rhs] = p;
+                                    auto l = lexer.lexAll(lhs);
+                                    assert(l.size() == 1);
+                                    auto r = lexer.lexAll(rhs);
+                                    return std::make_tuple(l, r);
+                                }) |
+                            rg::to<Productions>();
+    auto lexedTarget = lexer.lexAll(target);
+
+    std::string start = std::string{lexer.symbols["e"]};
+    EarleyParser parser{lexedProductions, lexedTarget, start};
     parser.parse();
 
     return {part1(productions, target), parser.depth()};
