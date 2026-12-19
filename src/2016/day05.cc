@@ -41,13 +41,14 @@ template <int LEADING_ZEROS> StringSolution crack(const std::string& prefix)
                     transform([&hasher](const std::string& s) { return hasher(s); }) |
                     filter(hasStartingZeros<LEADING_ZEROS>) |
                     transform(
-                        [](auto md5) -> std::pair<int, int> {
+                        [](auto md5) -> std::pair<int, int>
+                        {
                             return std::make_pair(md5[LEADING_ZEROS / 2] & SECOND_DIGIT,
                                                   md5[LEADING_ZEROS / 2 + 1] >> 4);
                         });
         std::bitset<PASSWORD_LENGTH> seen;
-        int part1{};
-        int part2{};
+        unsigned part1{};
+        unsigned part2{};
         for (int i{}; auto [d1, d2] : view)
         {
             if (i++ < PASSWORD_LENGTH)
