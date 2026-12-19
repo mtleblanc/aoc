@@ -1,3 +1,4 @@
+#pragma once
 
 #include <flat_map>
 #include <generator>

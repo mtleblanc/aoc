@@ -1,8 +1,6 @@
 #include "aoc.hh"
 #include "coords.hh"
-#include "util.hh"
-#include <functional>
-#include <set>
+#include "grid.hh"
 
 /* https://adventofcode.com/2024/day/6
  */
@@ -13,105 +11,87 @@ constexpr size_t DAY = 6;
 
 namespace
 {
-auto isRectangular(const auto& r)
+using Coord = std::pair<int, int>;
+using States = std::vector<uint8_t>;
+
+auto step(const Grid& grid, Coord loc, Coord dir)
 {
-    auto sizes = r | vw::transform(rg::size);
-    return rg::adjacent_find(sizes, rg::not_equal_to{}) == sizes.end();
+    auto ahead = loc + dir;
+    if (grid.isInBounds(ahead) && grid[ahead] == '#')
+    {
+        // turn
+        return std::make_tuple(loc, Coord(dir.second, -dir.first));
+    }
+    return std::make_tuple(ahead, dir);
 }
 
-[[maybe_unused]] auto enumerate2d(const auto& r)
+auto runUntilLoopOrExit(const Grid& grid, Coord pos, Coord dir, States& states)
 {
-    return r | vw::enumerate |
-           vw::transform(
-               [](auto p)
-               {
-                   auto [y, row] = p;
-                   return row | vw::enumerate |
-                          vw::transform(
-                              [=](auto q)
-                              {
-                                  auto [x, ref] = q;
-                                  return std::tuple<decltype(std::make_pair(x, y)),
-                                                    decltype(std::get<1>(q))>{std::make_pair(y, x),
-                                                                              ref};
-                              });
-               }) |
-           vw::join;
+    auto w = grid.width();
+    auto set = [&](auto pos, auto bit) { states[w * pos.first + pos.second] |= bit; };
+    auto test = [&](auto pos, auto bit) { return states[w * pos.first + pos.second] & bit; };
+    auto dirBit = [](auto dir) { return 1 << (dir.first + 1) * 2 + (dir.second + 1); };
+
+    while (grid.isInBounds(pos))
+    {
+        if (test(pos, dirBit(dir)))
+        {
+            return true;
+        }
+        set(pos, dirBit(dir));
+        auto [nextPos, nextDir] = step(grid, pos, dir);
+        pos = nextPos;
+        dir = nextDir;
+    }
+    return false;
 }
 } // namespace
 
 template <> Solution_t<YEAR, DAY> solve<YEAR, DAY>(std::istream& input)
 {
     auto sol = Solution_t<YEAR, DAY>{};
-    auto grid = readAllLines(input);
-    assert(grid.size() > 0 && isRectangular(grid));
-    auto h = isize(grid);
-    auto w = isize(grid.front());
+    auto grid = Grid{readAllLines(input)};
+    if (grid.empty())
+    {
+        throw std::invalid_argument{"Empty grid"};
+    }
 
-    auto withCoords = enumerate2d(grid);
-    auto it = rg::find(withCoords, '^', [](auto c) { return std::get<1>(c); });
-    if (it == withCoords.end())
+    const auto it = grid.coordOf('^');
+    if (!it)
     {
         throw std::invalid_argument{"No guard found"};
     }
-    auto [pos, val] = *it;
-    auto [y, x] = pos;
-    auto guard = std::make_pair(narrow(y), narrow(x));
-    auto seen = std::set{guard};
-    auto dir = std::make_pair(-1, 0);
-    auto isInBounds = [=](auto p)
-    {
-        auto [y, x] = p;
-        return y >= 0 && y < h && x >= 0 && x < w;
-    };
 
-    auto curPos = guard;
-    while (isInBounds(curPos))
+    const auto guard = *it;
+    const auto dir = std::make_pair(-1, 0);
+
+    auto part1States = States(grid.size());
+    if (runUntilLoopOrExit(grid, guard, dir, part1States))
     {
-        seen.insert(curPos);
-        auto nextPos = curPos + dir;
-        if (isInBounds(nextPos) && grid[nextPos.first][nextPos.second] == '#')
-        {
-            dir = std::make_pair(dir.second, -dir.first);
-        }
-        else
-        {
-            curPos = nextPos;
-        }
+        throw std::invalid_argument{"Guard loops"};
     }
-    sol.part1 = isize(seen);
 
-    for (auto pos : seen)
+    auto part2States = States(grid.size());
+    for (auto [index, state] : part1States | vw::enumerate)
     {
+        if (state == 0)
+        {
+            continue;
+        }
+        ++sol.part1;
+        const auto pos = grid.coord(index);
         if (pos == guard)
         {
             continue;
         }
-        auto seenWithDirections = std::set{std::make_tuple(pos, dir)};
-        assert(grid[pos.first][pos.second] == '.');
-        grid[pos.first][pos.second] = '#';
-        dir = std::make_pair(-1, 0);
-        curPos = guard;
-        while (isInBounds(curPos))
+        assert(grid[pos] == '.');
+        grid[pos] = '#';
+        if (runUntilLoopOrExit(grid, guard, dir, part2States))
         {
-            auto cur = std::make_tuple(curPos, dir);
-            if (seenWithDirections.contains(cur))
-            {
-                ++sol.part2;
-                break;
-            }
-            seenWithDirections.insert(cur);
-            auto nextPos = curPos + dir;
-            if (isInBounds(nextPos) && grid[nextPos.first][nextPos.second] == '#')
-            {
-                dir = std::make_pair(dir.second, -dir.first);
-            }
-            else
-            {
-                curPos = nextPos;
-            }
+            ++sol.part2;
         }
-        grid[pos.first][pos.second] = '.';
+        rg::fill(part2States, 0);
+        grid[pos] = '.';
     }
 
     return sol;
