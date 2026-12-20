@@ -33,9 +33,33 @@ struct Grid
         }
     }
 
+    constexpr Grid(const std::vector<std::string>& source, CharT borderCharacter)
+        : h{isize(source) + 2}, w{h > 2 ? isize(source.front()) + 1 : 1}
+    {
+
+        if (!isRectangular(source))
+        {
+            throw std::invalid_argument{"Source is not rectangular"};
+        }
+        if (source.empty())
+        {
+            entries.push_back(borderCharacter);
+            h = 1;
+            return;
+        }
+        entries.reserve(static_cast<long>(h) * w);
+        entries.append_range(vw::repeat(borderCharacter) | vw::take(w));
+        for (const auto& row : source)
+        {
+            entries.append_range(row);
+            entries.push_back(borderCharacter);
+        }
+        entries.append_range(vw::repeat(borderCharacter) | vw::take(w));
+    }
+
     [[nodiscard]] constexpr auto& operator[](this auto&& self, CoordT coord)
     {
-        return self.entries[std::get<0>(coord) * self.w + std::get<1>(coord)];
+        return self.entries[self.index(coord)];
     }
 
     [[nodiscard]] constexpr auto isInBounds(CoordT coord) const
@@ -66,7 +90,13 @@ struct Grid
 
     [[nodiscard]] constexpr auto coord(auto i) const
     {
-        return CoordT{narrow(i / h), narrow(i % h)};
+        return CoordT{narrow(i / w), narrow(i % w)};
+    }
+
+    [[nodiscard]] constexpr auto index(CoordT coord) const
+    {
+        auto [y, x] = coord;
+        return y * w + x;
     }
 
     constexpr auto coordOf(const CharT& val) -> std::optional<CoordT>

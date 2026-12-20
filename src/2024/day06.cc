@@ -14,10 +14,12 @@ namespace
 using Coord = std::pair<int, int>;
 using States = std::vector<uint8_t>;
 
+constexpr auto Border = '@';
+
 auto step(const Grid& grid, Coord loc, Coord dir)
 {
     auto ahead = loc + dir;
-    if (grid.isInBounds(ahead) && grid[ahead] == '#')
+    if (grid[ahead] == '#')
     {
         // turn
         return std::make_tuple(loc, Coord(dir.second, -dir.first));
@@ -27,12 +29,11 @@ auto step(const Grid& grid, Coord loc, Coord dir)
 
 auto runUntilLoopOrExit(const Grid& grid, Coord pos, Coord dir, States& states)
 {
-    auto w = grid.width();
-    auto set = [&](auto pos, auto bit) { states[w * pos.first + pos.second] |= bit; };
-    auto test = [&](auto pos, auto bit) { return states[w * pos.first + pos.second] & bit; };
+    auto set = [&](auto pos, auto bit) { states[grid.index(pos)] |= bit; };
+    auto test = [&](auto pos, auto bit) { return states[grid.index(pos)] & bit; };
     auto dirBit = [](auto dir) { return 1 << ((dir.first + 1) * 2 + (dir.second + 1)); };
 
-    while (grid.isInBounds(pos))
+    while (grid[pos] != Border)
     {
         if (test(pos, dirBit(dir)))
         {
@@ -48,11 +49,7 @@ auto runUntilLoopOrExit(const Grid& grid, Coord pos, Coord dir, States& states)
 template <> Solution_t<YEAR, DAY> solve<YEAR, DAY>(std::istream& input)
 {
     auto sol = Solution_t<YEAR, DAY>{};
-    auto grid = Grid{readAllLines(input)};
-    if (grid.empty())
-    {
-        throw std::invalid_argument{"Empty grid"};
-    }
+    auto grid = Grid{readAllLines(input), Border};
 
     const auto it = grid.coordOf('^');
     if (!it)
