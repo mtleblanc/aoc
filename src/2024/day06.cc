@@ -30,7 +30,7 @@ auto runUntilLoopOrExit(const Grid& grid, Coord pos, Coord dir, States& states)
     auto w = grid.width();
     auto set = [&](auto pos, auto bit) { states[w * pos.first + pos.second] |= bit; };
     auto test = [&](auto pos, auto bit) { return states[w * pos.first + pos.second] & bit; };
-    auto dirBit = [](auto dir) { return 1 << (dir.first + 1) * 2 + (dir.second + 1); };
+    auto dirBit = [](auto dir) { return 1 << ((dir.first + 1) * 2 + (dir.second + 1)); };
 
     while (grid.isInBounds(pos))
     {
