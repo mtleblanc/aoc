@@ -49,8 +49,7 @@ constexpr auto isize = [](const auto& r) { return narrow<int>(std::ssize(r)); };
 constexpr auto findAllIndicesIf(auto&& rng, auto&& pred)
 {
     return vw::enumerate(FWD(rng)) |
-           vw::filter([pred = FWD(pred)](auto indexed) { return pred(std::get<1>(indexed)); }) |
-           vw::keys;
+           vw::filter([pred = FWD(pred)](auto indexed) { return pred(std::get<1>(indexed)); }) | vw::keys;
 }
 
 constexpr auto findAllIndices(auto&& rng, auto&& val)
@@ -58,15 +57,19 @@ constexpr auto findAllIndices(auto&& rng, auto&& val)
     return findAllIndicesIf(FWD(rng), [val = FWD(val)](const auto& elem) { return elem == val; });
 }
 
-constexpr auto pairs(const auto& r)
+template <rg::viewable_range R>
+    requires rg::forward_range<R> && std::copyable<vw::all_t<R>>
+constexpr auto pairs(R&& r)
 {
-    return r | vw::enumerate |
+    using Ref = rg::range_reference_t<vw::all_t<R>>;
+    auto base = vw::all(FWD(r));
+    return base | vw::enumerate |
            vw::transform(
-               [&](auto indexed)
+               [base](auto indexed) mutable
                {
-                   auto [i, e1] = indexed;
-                   return r | vw::drop(i + 1) |
-                          vw::transform([=](auto e2) { return std::make_pair(e1, e2); });
+                   return base | vw::drop(std::get<0>(indexed) + 1) |
+                          vw::transform([indexed](auto&& e2)
+                                        { return std::tuple<Ref, Ref>{std::get<1>(indexed), FWD(e2)}; });
                }) |
            vw::join;
 }
@@ -125,9 +128,8 @@ template <typename T = int> T toNum(std::string_view sv)
 template <typename T = int> inline std::vector<T> readNumbers(std::string_view s)
 {
     static auto constexpr NUMS = ctll::fixed_string(R"((-?\d+))");
-    auto v =
-        ctre::search_all<NUMS>(s) |
-        std::views::transform([](auto m) { return m.template get<1>().template to_number<T>(); });
+    auto v = ctre::search_all<NUMS>(s) |
+             std::views::transform([](auto m) { return m.template get<1>().template to_number<T>(); });
     return std::ranges::to<std::vector>(v);
 }
 } // namespace aoc

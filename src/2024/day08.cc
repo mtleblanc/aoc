@@ -26,19 +26,6 @@ auto reduce(std::pair<int, int> c)
     return std::make_pair(y / g, x / g);
 }
 
-auto pairs(const auto& r)
-{
-    return r | vw::enumerate |
-           vw::transform(
-               [&](auto indexed)
-               {
-                   auto [i, e1] = indexed;
-                   return r | vw::drop(i + 1) |
-                          vw::transform([=](auto e2) { return std::make_pair(e1, e2); });
-               }) |
-           vw::join;
-}
-
 template <size_t Part> auto countAntinodes(const Grid& grid, const Nodes& nodes)
 {
     auto antinodes = std::vector<int>(grid.size());
@@ -53,7 +40,8 @@ template <size_t Part> auto countAntinodes(const Grid& grid, const Nodes& nodes)
         return false;
     };
 
-    for (auto [n1, n2] : nodes | vw::values | vw::transform(pairs<NodeList>) | vw::join)
+    for (auto [n1, n2] :
+         nodes | vw::values | vw::transform([](const auto& nodeList) { return pairs(nodeList); }) | vw::join)
     {
         if constexpr (Part == 1)
         {
