@@ -58,6 +58,19 @@ constexpr auto findAllIndices(auto&& rng, auto&& val)
     return findAllIndicesIf(FWD(rng), [val = FWD(val)](const auto& elem) { return elem == val; });
 }
 
+constexpr auto pairs(const auto& r)
+{
+    return r | vw::enumerate |
+           vw::transform(
+               [&](auto indexed)
+               {
+                   auto [i, e1] = indexed;
+                   return r | vw::drop(i + 1) |
+                          vw::transform([=](auto e2) { return std::make_pair(e1, e2); });
+               }) |
+           vw::join;
+}
+
 // return positive remainder
 // precondition p > 0
 constexpr auto mod(auto n, auto p)

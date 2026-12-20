@@ -65,16 +65,13 @@ template <size_t Part> auto countAntinodes(const Grid& grid, const Nodes& nodes)
         {
             assert(n1 != n2);
             auto diff = reduce(n1 - n2);
-            auto p = n2;
-            while (addIfInBounds(p))
+            for (auto d : {diff, -1 * diff})
             {
-                p += diff;
-            }
-            diff = -1 * diff;
-            p = n2 + diff;
-            while (addIfInBounds(p))
-            {
-                p += diff;
+                auto p = n2;
+                while (addIfInBounds(p))
+                {
+                    p += d;
+                }
             }
         }
     }
