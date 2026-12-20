@@ -49,20 +49,27 @@ if(NOT CMAKE_BUILD_TYPE)
 endif()
 
 # Configure flags for each build type
-set(CMAKE_CXX_FLAGS_DEBUG "-g -O0 -fno-inline")
+# Debug is -O1 so ranges code gets inlined; for full step-through of one file, use
+# AOC_OPTIMIZE_OFF (util.hh) there, which leaves headers (std/ranges) optimized.
+set(CMAKE_CXX_FLAGS_DEBUG "-g -O1")
 set(CMAKE_CXX_FLAGS_RELEASE "-O3 -DNDEBUG")
 # RelWithDebInfo is the sanitizer sweep build (build-asan); keep asserts enabled.
 set(CMAKE_CXX_FLAGS_RELWITHDEBINFO "-O2 -g")
 
-# AddressSanitizer + UndefinedBehaviorSanitizer for Debug and RelWithDebInfo builds
-option(AOC_SANITIZE "Enable ASan/UBSan in Debug and RelWithDebInfo builds" ON)
+# UBSan + libstdc++ assertions in Debug and RelWithDebInfo; ASan (the expensive one)
+# only in RelWithDebInfo.
+option(AOC_SANITIZE "Enable sanitizers in Debug and RelWithDebInfo builds" ON)
 if(AOC_SANITIZE)
-    add_compile_options($<$<CONFIG:Debug,RelWithDebInfo>:-fsanitize=address,undefined>
-                        $<$<CONFIG:Debug,RelWithDebInfo>:-fno-omit-frame-pointer>
-                        $<$<CONFIG:Debug,RelWithDebInfo>:-fno-sanitize-recover=undefined>
-                        $<$<CONFIG:Debug,RelWithDebInfo>:-D_GLIBCXX_ASSERTIONS>)
-    add_link_options($<$<CONFIG:Debug,RelWithDebInfo>:-fsanitize=address,undefined>
-                     $<$<CONFIG:Debug,RelWithDebInfo>:-fno-sanitize-recover=undefined>)
+    set(AOC_SAN_CONFIGS "$<CONFIG:Debug,RelWithDebInfo>")
+    set(AOC_ASAN_CONFIGS "$<CONFIG:RelWithDebInfo>")
+    add_compile_options($<${AOC_SAN_CONFIGS}:-fsanitize=undefined>
+                        $<${AOC_SAN_CONFIGS}:-fno-sanitize-recover=undefined>
+                        $<${AOC_SAN_CONFIGS}:-fno-omit-frame-pointer>
+                        $<${AOC_SAN_CONFIGS}:-D_GLIBCXX_ASSERTIONS>
+                        $<${AOC_ASAN_CONFIGS}:-fsanitize=address>)
+    add_link_options($<${AOC_SAN_CONFIGS}:-fsanitize=undefined>
+                     $<${AOC_SAN_CONFIGS}:-fno-sanitize-recover=undefined>
+                     $<${AOC_ASAN_CONFIGS}:-fsanitize=address>)
 endif()
 
 # Generate compile_commands.json for language server

@@ -14,6 +14,16 @@
 
 #define FWD(x) std::forward<decltype(x)>(x)
 
+// Place after the #includes of a file to compile that file's own functions at -O0 for
+// step-through debugging; std/ranges templates from the headers above stay optimized.
+#if defined(__clang__)
+#define AOC_OPTIMIZE_OFF _Pragma("clang optimize off")
+#elif defined(__GNUC__)
+#define AOC_OPTIMIZE_OFF _Pragma("GCC optimize(\"O0\")")
+#else
+#define AOC_OPTIMIZE_OFF
+#endif
+
 namespace aoc
 {
 namespace vw = std::views;
