@@ -22,7 +22,7 @@ struct Problem
     long target{};
     std::vector<long> inputs;
 
-    constexpr Problem(std::string_view sv)
+    explicit constexpr Problem(std::string_view sv)
     {
         auto result = scn::scan<long>(sv, "{}:");
         if (!result)
@@ -34,6 +34,10 @@ struct Problem
         while ((result = scn::scan_value<long>(result->range())))
         {
             inputs.push_back(result->value());
+            if (inputs.back() <= 0)
+            {
+                throw std::invalid_argument{"Non-positive input"};
+            }
         }
         if (result.error().code() != scn::scan_error::end_of_input)
         {
@@ -54,7 +58,7 @@ struct Problem
         return shifted + v2;
     }
 
-    template <bool AllowConcatenation> [[nodiscard]] constexpr auto isValid() const
+    template <size_t Part> [[nodiscard]] constexpr auto isValid() const
     {
         if (inputs.empty())
         {
@@ -63,6 +67,8 @@ struct Problem
         auto accumulators = std::vector{inputs.front()};
         auto nextAccumulators = decltype(accumulators){};
 
+        // assumes all inputs are > 0 (checked in constructor) so operations are monotone increasing
+        // we could prune faster if we worked backwards instead, but the day runs in 20ms so no need
         auto pushOrPrune = [&](auto val)
         {
             if (val <= target)
@@ -77,7 +83,7 @@ struct Problem
             {
                 pushOrPrune(acc + val);
                 pushOrPrune(acc * val);
-                if constexpr (AllowConcatenation)
+                if constexpr (Part == 2)
                 {
                     pushOrPrune(concatenate(acc, val));
                 }
@@ -89,11 +95,10 @@ struct Problem
     }
 };
 
-template <bool AllowConcatenation = false> auto sumOfValid(const std::vector<Problem>& problems)
+template <size_t Part> auto sumOfValid(const std::vector<Problem>& problems)
 {
-    return rg::fold_left(problems | vw::filter(&Problem::isValid<AllowConcatenation>) |
-                             vw::transform(&Problem::target),
-                         0L, plus);
+    return rg::fold_left(
+        problems | vw::filter(&Problem::isValid<Part>) | vw::transform(&Problem::target), 0L, plus);
 }
 
 } // namespace
@@ -101,6 +106,6 @@ template <> Solution_t<YEAR, DAY> solve<YEAR, DAY>(std::istream& input)
 {
     const auto problems =
         readAllLines(input) | vw::transform([](const auto& line) { return Problem{line}; }) | toVec;
-    return {sumOfValid(problems), sumOfValid<true>(problems)};
+    return {sumOfValid<1>(problems), sumOfValid<2>(problems)};
 }
 } // namespace aoc
