@@ -93,6 +93,27 @@ struct Grid
         return w;
     }
 
+    [[nodiscard]] constexpr auto begin(this auto&& self)
+    {
+        return self.entries.begin();
+    }
+
+    [[nodiscard]] constexpr auto end() const
+    {
+        return entries.end();
+    }
+
+    [[nodiscard]] constexpr auto coords() const
+    {
+        return vw::cartesian_product(vw::iota(0, h), vw::iota(0, w)) |
+               vw::transform([](auto c) -> CoordT { return c; });
+    }
+
+    [[nodiscard]] constexpr auto enumerateWithCoords(this auto&& self)
+    {
+        return vw::zip(self.coords(), self);
+    }
+
     [[nodiscard]] constexpr auto coord(auto i) const
     {
         return CoordT{narrow(i / w), narrow(i % w)};
@@ -104,7 +125,7 @@ struct Grid
         return y * w + x;
     }
 
-    constexpr auto indexOf(const CharT& val) -> std::optional<IndexT>
+    [[nodiscard]] constexpr auto indexOf(const CharT& val) const -> std::optional<IndexT>
     {
         auto it = rg::find(entries, val);
         if (it == entries.end())
@@ -114,7 +135,7 @@ struct Grid
         return rg::distance(entries.begin(), it);
     }
 
-    constexpr auto coordOf(const CharT& val) -> std::optional<CoordT>
+    [[nodiscard]] constexpr auto coordOf(const CharT& val) const -> std::optional<CoordT>
     {
         return indexOf(val).transform([&](auto i) { return coord(i); });
     }
