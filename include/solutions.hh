@@ -114,6 +114,11 @@ template <> struct SolutionType<2018, 14>
     using type = LongSolution;
 };
 
+template <> struct SolutionType<2024, 7>
+{
+    using type = LongSolution;
+};
+
 template <> struct SolutionType<2026, 6>
 {
     using type = StringSolution;
