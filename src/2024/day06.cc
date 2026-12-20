@@ -1,5 +1,4 @@
 #include "aoc.hh"
-#include "coords.hh"
 #include "grid.hh"
 
 /* https://adventofcode.com/2024/day/6
@@ -11,84 +10,99 @@ constexpr size_t DAY = 6;
 
 namespace
 {
-using Coord = std::pair<int, int>;
 using States = std::vector<uint8_t>;
 
 constexpr auto Border = '@';
 
-auto step(const Grid& grid, Coord loc, Coord dir)
+struct Solver
 {
-    auto ahead = loc + dir;
-    if (grid[ahead] == '#')
-    {
-        // turn
-        return std::make_tuple(loc, Coord(dir.second, -dir.first));
-    }
-    return std::make_tuple(ahead, dir);
-}
+    Grid grid_;
+    std::array<int, 4> dirs_{};
+    int guard_{};
 
-auto runUntilLoopOrExit(const Grid& grid, Coord pos, Coord dir, States& states)
-{
-    auto set = [&](auto pos, auto bit) { states[grid.index(pos)] |= bit; };
-    auto test = [&](auto pos, auto bit) { return states[grid.index(pos)] & bit; };
-    auto dirBit = [](auto dir) { return 1 << ((dir.first + 1) * 2 + (dir.second + 1)); };
-
-    while (grid[pos] != Border)
+    Solver(Grid grid) : grid_{std::move(grid)}
     {
-        if (test(pos, dirBit(dir)))
+        dirs_ = {-grid_.width(), 1, grid_.width(), -1};
+        const auto it = grid_.indexOf('^');
+        if (!it)
         {
-            return true;
+            throw std::invalid_argument{"No guard found"};
         }
-        set(pos, dirBit(dir));
-        std::tie(pos, dir) = step(grid, pos, dir);
+        guard_ = *it;
     }
-    return false;
-}
+
+    [[nodiscard]] auto nextDir(int dir) const
+    {
+        return (dir + 1) % isize(dirs_);
+    }
+
+    [[nodiscard]] auto step(int loc, int dir) const
+    {
+        auto ahead = loc + dirs_[dir];
+        return grid_[ahead] == '#' ? std::make_tuple(loc, nextDir(dir))
+                                   : std::make_tuple(ahead, dir);
+    }
+
+    auto runUntilLoopOrExit(States& states) const
+    {
+        auto dirBit = [](auto dir) { return 1 << dir; };
+        auto set = [&](auto pos, auto dir) { states[pos] |= dirBit(dir); };
+        auto test = [&](auto pos, auto dir) { return states[pos] & dirBit(dir); };
+
+        auto dir = 0;
+        auto pos = guard_;
+
+        while (grid_[pos] != Border)
+        {
+            if (test(pos, dir))
+            {
+                return true;
+            }
+            set(pos, dir);
+            std::tie(pos, dir) = step(pos, dir);
+        }
+        return false;
+    }
+
+    auto solve()
+    {
+        auto sol = Solution_t<YEAR, DAY>{};
+        auto part1States = States(grid_.size());
+        if (runUntilLoopOrExit(part1States))
+        {
+            throw std::invalid_argument{"Guard loops"};
+        }
+
+        auto part2States = States(grid_.size());
+        for (auto [index, state] : part1States | vw::enumerate)
+        {
+            if (state == 0)
+            {
+                continue;
+            }
+            ++sol.part1;
+            auto pos = narrow(index);
+            if (pos == guard_)
+            {
+                continue;
+            }
+            assert(grid_[pos] == '.');
+            grid_[pos] = '#';
+            if (runUntilLoopOrExit(part2States))
+            {
+                ++sol.part2;
+            }
+            rg::fill(part2States, 0);
+            grid_[pos] = '.';
+        }
+        return sol;
+    }
+};
+
 } // namespace
 
 template <> Solution_t<YEAR, DAY> solve<YEAR, DAY>(std::istream& input)
 {
-    auto sol = Solution_t<YEAR, DAY>{};
-    auto grid = Grid{readAllLines(input), Border};
-
-    const auto it = grid.coordOf('^');
-    if (!it)
-    {
-        throw std::invalid_argument{"No guard found"};
-    }
-
-    const auto guard = *it;
-    const auto dir = std::make_pair(-1, 0);
-
-    auto part1States = States(grid.size());
-    if (runUntilLoopOrExit(grid, guard, dir, part1States))
-    {
-        throw std::invalid_argument{"Guard loops"};
-    }
-
-    auto part2States = States(grid.size());
-    for (auto [index, state] : part1States | vw::enumerate)
-    {
-        if (state == 0)
-        {
-            continue;
-        }
-        ++sol.part1;
-        const auto pos = grid.coord(index);
-        if (pos == guard)
-        {
-            continue;
-        }
-        assert(grid[pos] == '.');
-        grid[pos] = '#';
-        if (runUntilLoopOrExit(grid, guard, dir, part2States))
-        {
-            ++sol.part2;
-        }
-        rg::fill(part2States, 0);
-        grid[pos] = '.';
-    }
-
-    return sol;
+    return Solver{Grid{readAllLines(input), Border}}.solve();
 }
 } // namespace aoc

@@ -62,6 +62,11 @@ struct Grid
         return self.entries[self.index(coord)];
     }
 
+    [[nodiscard]] constexpr auto& operator[](this auto&& self, IndexT index)
+    {
+        return self.entries[index];
+    }
+
     [[nodiscard]] constexpr auto isInBounds(CoordT coord) const
     {
         auto [y, x] = coord;
@@ -99,15 +104,19 @@ struct Grid
         return y * w + x;
     }
 
-    constexpr auto coordOf(const CharT& val) -> std::optional<CoordT>
+    constexpr auto indexOf(const CharT& val) -> std::optional<IndexT>
     {
         auto it = rg::find(entries, val);
         if (it == entries.end())
         {
             return {};
         }
-        auto d = rg::distance(entries.begin(), it);
-        return coord(d);
+        return rg::distance(entries.begin(), it);
+    }
+
+    constexpr auto coordOf(const CharT& val) -> std::optional<CoordT>
+    {
+        return indexOf(val).transform([&](auto i) { return coord(i); });
     }
 };
 
