@@ -25,7 +25,8 @@ using Coord = std::pair<long, long>;
 using Neighbour = std::pair<Coord, long>;
 using Edges = std::flat_map<Coord, std::vector<Neighbour>>;
 using Distances = std::flat_map<Coord, long>;
-using RoomList = std::array<Room, static_cast<size_t>(std::numeric_limits<char>::max()) + 1>;
+using RoomList =
+    std::array<Room, static_cast<size_t>(std::numeric_limits<unsigned char>::max()) + 1>;
 
 struct Graph
 {
@@ -63,7 +64,7 @@ struct RecursiveSolver;
 
 struct Room
 {
-    char id{};
+    unsigned char id{};
     std::vector<std::string> recursive;
     std::vector<std::string> mundane;
 
@@ -153,7 +154,7 @@ struct RecursiveSolver
     static constexpr auto Recursions = 8;
 
     RoomList roomList;
-    std::vector<char> roomIds;
+    std::vector<unsigned char> roomIds;
     long width{};
     long stepWidth{1L};
     std::vector<Coord> border;
@@ -185,11 +186,6 @@ struct RecursiveSolver
 
     auto addRoom(Room room)
     {
-        if (room.id < 0)
-        {
-            throw std::invalid_argument{"Negative (non-ascii) id for room"};
-        }
-
         auto isRectangular = [](const auto& list)
         {
             auto v = list | vw::transform(rg::size);
@@ -380,7 +376,7 @@ auto parse(auto& lines)
     for (auto it = lines.begin(); it != lines.end();)
     {
         auto room = Room{};
-        room.id = it->at(IdIndex);
+        room.id = static_cast<unsigned char>(it->at(IdIndex));
         ++it;
         if (it == lines.end() || !it->empty())
         {
