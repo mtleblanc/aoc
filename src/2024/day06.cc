@@ -39,9 +39,7 @@ auto runUntilLoopOrExit(const Grid& grid, Coord pos, Coord dir, States& states)
             return true;
         }
         set(pos, dirBit(dir));
-        auto [nextPos, nextDir] = step(grid, pos, dir);
-        pos = nextPos;
-        dir = nextDir;
+        std::tie(pos, dir) = step(grid, pos, dir);
     }
     return false;
 }

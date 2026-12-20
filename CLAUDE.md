@@ -8,7 +8,17 @@ Claude's intended role in this project is **code review** and **tooling configur
 
 ## Build System
 
-Two pre-configured build directories exist: `build-debug` (default, `-O0`) and `build-release` (`-O3`).
+Pre-configured build directories (compiler pinned explicitly per directory, not via `c++`):
+
+| Directory       | Compiler | Build type     | Flags                                              |
+|-----------------|----------|----------------|----------------------------------------------------|
+| `build-debug`   | g++-15   | Debug          | `-O1 -g`, UBSan, `_GLIBCXX_ASSERTIONS`             |
+| `build-release` | g++-15   | Release        | `-O3 -DNDEBUG`                                     |
+| `build-asan`    | g++-15   | RelWithDebInfo | `-O2 -g`, ASan + UBSan, asserts on                 |
+| `build-prof`    | g++-15   | Profile        | `-O3 -g -fno-omit-frame-pointer -DNDEBUG` (perf)   |
+| `build-clang`   | clang++  | Debug          | same as `build-debug`, for cross-compiler checking |
+
+`compile_commands.json` (for clangd) is a symlink to `build-debug`. To step through one file at `-O0`, put `AOC_OPTIMIZE_OFF` (from `util.hh`) after its `#include`s. When reconfiguring from scratch, pass the compiler explicitly, e.g. `cmake --fresh -B build-debug -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_COMPILER=g++-15 -DCMAKE_C_COMPILER=gcc-15`.
 
 ```bash
 # Build all targets

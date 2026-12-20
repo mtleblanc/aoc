@@ -55,6 +55,9 @@ set(CMAKE_CXX_FLAGS_DEBUG "-g -O1")
 set(CMAKE_CXX_FLAGS_RELEASE "-O3 -DNDEBUG")
 # RelWithDebInfo is the sanitizer sweep build (build-asan); keep asserts enabled.
 set(CMAKE_CXX_FLAGS_RELWITHDEBINFO "-O2 -g")
+# Profile (build-prof): release optimization plus symbols and frame pointers for perf.
+set(CMAKE_CXX_FLAGS_PROFILE "-O3 -g -fno-omit-frame-pointer -DNDEBUG")
+set(CMAKE_C_FLAGS_PROFILE "-O3 -g -fno-omit-frame-pointer -DNDEBUG")
 
 # UBSan + libstdc++ assertions in Debug and RelWithDebInfo; ASan (the expensive one)
 # only in RelWithDebInfo.
@@ -66,7 +69,11 @@ if(AOC_SANITIZE)
                         $<${AOC_SAN_CONFIGS}:-fno-sanitize-recover=undefined>
                         $<${AOC_SAN_CONFIGS}:-fno-omit-frame-pointer>
                         $<${AOC_SAN_CONFIGS}:-D_GLIBCXX_ASSERTIONS>
-                        $<${AOC_ASAN_CONFIGS}:-fsanitize=address>)
+                        $<${AOC_ASAN_CONFIGS}:-fsanitize=address>
+                        # GCC's ASan instrumentation produces -Wmaybe-uninitialized false
+                        # positives inside libstdc++ (std::function/std::regex); keep the
+                        # warning visible but don't let -Werror fail the build on it.
+                        $<$<AND:$<CXX_COMPILER_ID:GNU>,${AOC_ASAN_CONFIGS}>:-Wno-error=maybe-uninitialized>)
     add_link_options($<${AOC_SAN_CONFIGS}:-fsanitize=undefined>
                      $<${AOC_SAN_CONFIGS}:-fno-sanitize-recover=undefined>
                      $<${AOC_ASAN_CONFIGS}:-fsanitize=address>)
