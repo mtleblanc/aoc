@@ -37,7 +37,7 @@ constexpr inline auto eq = std::equal_to<>{};
 constexpr inline auto toVec = std::ranges::to<std::vector>();
 
 // TODO: make this work for more than just ptrdiff_t
-template <std::integral T = int> T narrow(ptrdiff_t n)
+template <std::integral T = int> constexpr T narrow(ptrdiff_t n)
 {
     assert(n <= static_cast<ptrdiff_t>(std::numeric_limits<T>::max()) &&
            n >= static_cast<ptrdiff_t>(std::numeric_limits<T>::min()));

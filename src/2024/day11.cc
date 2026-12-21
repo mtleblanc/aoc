@@ -19,6 +19,23 @@ constexpr auto Multiplier = 2024L;
 constexpr auto P1Steps = 25;
 constexpr auto P2Steps = 50;
 
+constexpr auto PowersOf10 = []()
+{
+    constexpr auto N = std::numeric_limits<long>::digits10 + 1;
+    auto ret = std::array<long, N>{};
+    ret[0] = 1L;
+    for (auto i = 1; i < isize(ret); ++i)
+    {
+        ret[i] = Base * ret[i - 1];
+    }
+    return ret;
+}();
+
+constexpr auto base10Digits(long n)
+{
+    return rg::count_if(PowersOf10, [=](auto pow) { return pow <= n; });
+}
+
 struct Stones
 {
     using Dense = std::array<long, DenseCount>;
@@ -39,51 +56,30 @@ struct Stones
             }
             addToNext(s, 1);
         }
-        std::swap(dense, nextDense);
-        std::swap(sparse, nextSparse);
-    }
-
-    constexpr static auto baseDigits(long n)
-    {
-        auto digits = 0;
-        while (n)
-        {
-            ++digits;
-            n /= Base;
-        }
-        return digits;
-    }
-
-    constexpr static auto next(long n) -> std::tuple<long, std::optional<long>>
-    {
-        if (n == 0)
-        {
-            return {1L, {}};
-        }
-        auto digits = baseDigits(n);
-        if (digits % 2 == 0)
-        {
-            auto divisor = 1L;
-            while (digits)
-            {
-                divisor *= Base;
-                digits -= 2;
-            }
-            return {n / divisor, n % divisor};
-        }
-        return {n * Multiplier, {}};
+        flip();
     }
 
     constexpr auto addToNext(long n, long count) -> void
     {
-        if (n < DenseCount)
+        if (0 <= n && n < DenseCount)
         {
             nextDense[n] += count;
         }
         else
         {
+            // no deduplicating, values usually end up in dense after a couple steps and get deduplicated there, making
+            // the gains marginal for the relatively high cost of deduplication (eg sort + unique, map instead of
+            // vector, etc)
             nextSparse.emplace_back(n, count);
         }
+    }
+
+    constexpr auto flip() -> void
+    {
+        std::swap(dense, nextDense);
+        std::swap(sparse, nextSparse);
+        nextSparse.clear();
+        rg::fill(nextDense, 0);
     }
 
     constexpr auto processSingle(std::tuple<long, long> p)
@@ -93,29 +89,29 @@ struct Stones
         {
             return;
         }
-        auto [n1, n2] = next(n);
-        addToNext(n1, count);
-        if (n2)
+        if (n == 0)
         {
-            addToNext(*n2, count);
+            addToNext(1, count);
+            return;
         }
+        auto digits = base10Digits(n);
+        if (digits % 2 == 0)
+        {
+            auto divisor = PowersOf10[digits / 2];
+            addToNext(n / divisor, count);
+            addToNext(n % divisor, count);
+            return;
+        }
+        addToNext(n * Multiplier, count);
     }
 
-    constexpr auto step()
-    {
-        rg::for_each(dense | vw::enumerate, [&](auto p) { processSingle(p); });
-        rg::for_each(sparse, [&](auto p) { processSingle(p); });
-        std::swap(dense, nextDense);
-        std::swap(sparse, nextSparse);
-        nextSparse.clear();
-        rg::fill(nextDense, 0);
-    }
-
-    constexpr auto step(int n)
+    constexpr auto blink(int n)
     {
         for (auto _ : vw::iota(0, n))
         {
-            step();
+            rg::for_each(dense | vw::enumerate, [&](auto p) { processSingle(p); });
+            rg::for_each(sparse, [&](auto p) { processSingle(p); });
+            flip();
         }
     }
 
@@ -124,16 +120,15 @@ struct Stones
         return rg::fold_left(dense, 0L, plus) + rg::fold_left(sparse | vw::values, 0L, plus);
     }
 };
-
 } // namespace
 template <> Solution solve<YEAR, DAY>(std::istream& input)
 {
     auto stones = Stones{readAll<long>(input)};
     auto sol = Solution{};
 
-    stones.step(P1Steps);
+    stones.blink(P1Steps);
     sol.part1 = stones.total();
-    stones.step(P2Steps);
+    stones.blink(P2Steps);
     sol.part2 = stones.total();
     return sol;
 }
