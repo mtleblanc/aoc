@@ -303,9 +303,9 @@ auto Room::mundaneDistances(Coord start) const -> Distances
         }
         return ret;
     };
-    auto search = searchRange(start, std::move(neighbours));
-    std::ignore = rg::distance(search);
-    return std::move(search.g);
+    auto dijkstra = search(start, std::move(neighbours));
+    std::ignore = rg::distance(dijkstra);
+    return std::move(dijkstra.g);
 }
 
 auto Room::recursiveDistances(Coord start) const -> Distances
@@ -354,9 +354,9 @@ auto Room::recursiveDistances(Coord start) const -> Distances
         return ret;
     };
 
-    auto search = searchRange(start, std::move(neighbours));
-    std::ignore = rg::distance(search);
-    return std::move(search.g);
+    auto dijkstra = search(start, std::move(neighbours));
+    std::ignore = rg::distance(dijkstra);
+    return std::move(dijkstra.g);
 }
 
 auto parse(auto& lines)

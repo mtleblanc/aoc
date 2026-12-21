@@ -9,8 +9,9 @@
 #include "aoc.hh"
 namespace aoc
 {
-constexpr size_t YEAR = 2025;
-constexpr size_t DAY = 8;
+constexpr size_t Y = 2025;
+constexpr size_t D = 8;
+using Solution = Solution_t<Y, D>;
 namespace
 {
 struct Box
@@ -168,12 +169,12 @@ ssize_t part2(const std::vector<std::string>& v)
 
 } // namespace
 
-template <> SsizeSolution solve<YEAR, DAY>(std::istream& input)
+template <> Solution solve<Y, D>(std::istream& input)
 {
     auto lines = readAllLines(input);
     constexpr size_t SAMPLE_CONNECTIONS = 10;
     constexpr size_t ACTUAL_CONNECTIONS = 1000;
-    return SsizeSolution{
+    return Solution{
         part1(lines, lines.size() < ACTUAL_CONNECTIONS ? SAMPLE_CONNECTIONS : ACTUAL_CONNECTIONS),
         part2(lines)};
 }

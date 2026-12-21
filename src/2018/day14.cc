@@ -7,14 +7,9 @@
  */
 namespace aoc
 {
-constexpr size_t YEAR = 2018;
-constexpr size_t DAY = 14;
-
-template <> struct SolutionType<YEAR, DAY>
-{
-    using type = LongSolution;
-};
-using Solution = Solution_t<YEAR, DAY>;
+constexpr size_t Y = 2018;
+constexpr size_t D = 14;
+using Solution = Solution_t<Y, D>;
 
 namespace
 {
@@ -68,8 +63,7 @@ auto part1(auto practice, auto& scoreboard)
     static constexpr auto N = 10;
     auto v = scoreboard.view();
     auto resScores = v | std::views::drop(practice) | std::views::take(N);
-    return std::ranges::fold_left(resScores, int64_t{0},
-                                  [](auto acc, auto n) { return B * acc + n; });
+    return std::ranges::fold_left(resScores, int64_t{0}, [](auto acc, auto n) { return B * acc + n; });
 }
 
 auto part2(const auto& target, auto& scoreboard)
@@ -79,13 +73,12 @@ auto part2(const auto& target, auto& scoreboard)
 }
 } // namespace
 
-template <> Solution solve<YEAR, DAY>(std::istream& input)
+template <> Solution solve<Y, D>(std::istream& input)
 {
     auto target = std::string{};
     input >> target;
     auto practice = toNum(target);
-    auto targetVec = std::ranges::to<std::vector>(
-        target | std::views::transform([](auto c) { return c - '0'; }));
+    auto targetVec = std::ranges::to<std::vector>(target | std::views::transform([](auto c) { return c - '0'; }));
     auto scoreboard = Scoreboard{};
     return {part1(practice, scoreboard), part2(targetVec, scoreboard)};
 }

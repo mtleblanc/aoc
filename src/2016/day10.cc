@@ -10,8 +10,9 @@
  */
 namespace aoc
 {
-constexpr size_t YEAR = 2016;
-constexpr size_t DAY = 10;
+constexpr size_t Y = 2016;
+constexpr size_t D = 10;
+using Solution = Solution_t<Y, D>;
 
 namespace
 {
@@ -78,7 +79,7 @@ struct Input
     Dest* dest;
 };
 
-Solution_t<YEAR, DAY> simulate(const std::vector<std::string>& descs)
+Solution simulate(const std::vector<std::string>& descs)
 {
     int part1{};
     auto report = [&part1](int bot, int low, int high)
@@ -149,7 +150,7 @@ Solution_t<YEAR, DAY> simulate(const std::vector<std::string>& descs)
 }
 } // namespace
 
-template <> Solution_t<YEAR, DAY> solve<YEAR, DAY>(std::istream& input)
+template <> Solution solve<Y, D>(std::istream& input)
 {
     auto descs = readAllLines(input);
     return simulate(descs);

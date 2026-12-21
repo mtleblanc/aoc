@@ -6,10 +6,11 @@
  */
 namespace aoc
 {
-constexpr size_t YEAR = 2015;
-constexpr size_t DAY = 1;
+constexpr size_t Y = 2015;
+constexpr size_t D = 1;
+using Solution = Solution_t<Y, D>;
 
-template <> SsizeSolution solve<YEAR, DAY>(std::istream& input)
+template <> Solution solve<Y, D>(std::istream& input)
 {
     auto steps = slurp(input);
     auto v = steps | std::views::transform([](auto c) { return c == '(' ? 1 : -1; });

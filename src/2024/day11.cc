@@ -7,9 +7,9 @@
  */
 namespace aoc
 {
-constexpr size_t YEAR = 2024;
-constexpr size_t DAY = 11;
-using Solution = Solution_t<YEAR, DAY>;
+constexpr size_t Y = 2024;
+constexpr size_t D = 11;
+using Solution = Solution_t<Y, D>;
 
 namespace
 {
@@ -121,7 +121,7 @@ struct Stones
     }
 };
 } // namespace
-template <> Solution solve<YEAR, DAY>(std::istream& input)
+template <> Solution solve<Y, D>(std::istream& input)
 {
     auto stones = Stones{readAll<long>(input)};
     auto sol = Solution{};

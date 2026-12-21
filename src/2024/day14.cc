@@ -4,10 +4,11 @@
  */
 namespace aoc
 {
-constexpr size_t YEAR = 2024;
-constexpr size_t DAY = 14;
+constexpr size_t Y = 2024;
+constexpr size_t D = 14;
+using Solution = Solution_t<Y, D>;
 
-template <> Solution_t<YEAR,DAY> solve<YEAR, DAY>(std::istream& input)
+template <> Solution solve<Y, D>(std::istream& input)
 {
     (void)input;
     return {};

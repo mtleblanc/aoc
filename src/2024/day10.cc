@@ -6,11 +6,11 @@
  */
 namespace aoc
 {
-constexpr size_t YEAR = 2024;
-constexpr size_t DAY = 10;
-using Solution = Solution_t<YEAR, DAY>;
+constexpr size_t Y = 2024;
+constexpr size_t D = 10;
+using Solution = Solution_t<Y, D>;
 
-template <> Solution solve<YEAR, DAY>(std::istream& input)
+template <> Solution solve<Y, D>(std::istream& input)
 {
     constexpr auto PathLength = 9;
     const auto grid = Grid{readAllLines(input), '#'};
@@ -29,7 +29,7 @@ template <> Solution solve<YEAR, DAY>(std::istream& input)
         counts[start] = 1;
         // TODO: Currently this is actually Dijkstra which uses an unneeded heap and distance map, but it's more than
         // fast enough.  We should make a straight BFS version though as that's useful in many problems.
-        auto bfs = searchRange(start, neighbours);
+        auto bfs = search(start, neighbours);
         for (auto [dist, index] : bfs)
         {
             if (dist < PathLength)

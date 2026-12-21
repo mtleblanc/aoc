@@ -9,8 +9,14 @@
  */
 namespace aoc
 {
-constexpr size_t YEAR = 2016;
-constexpr size_t DAY = 5;
+constexpr size_t Y = 2016;
+constexpr size_t D = 5;
+
+template <> struct SolutionType<Y, D>
+{
+    using type = StringSolution;
+};
+using Solution = Solution_t<Y, D>;
 
 namespace
 {
@@ -28,7 +34,7 @@ template <int N> bool hasStartingZeros(const std::vector<uint8_t>& md5)
     return std::ranges::all_of(view, [](auto c) { return c == 0; });
 }
 
-template <int LEADING_ZEROS> StringSolution crack(const std::string& prefix)
+template <int LEADING_ZEROS> Solution crack(const std::string& prefix)
 {
     auto hasher = Hash::Hasher::md5Hasher();
     auto appendN = [&prefix](auto n) { return prefix + std::to_string(n); };
@@ -37,15 +43,12 @@ template <int LEADING_ZEROS> StringSolution crack(const std::string& prefix)
         [[maybe_unused]] constexpr auto SECOND_DIGIT = 0x0F;
         [[maybe_unused]] constexpr int PASSWORD_LENGTH = 8;
         [[maybe_unused]] constexpr int BASE = 16;
-        auto view = iota(0) | transform(appendN) |
-                    transform([&hasher](const std::string& s) { return hasher(s); }) |
-                    filter(hasStartingZeros<LEADING_ZEROS>) |
-                    transform(
-                        [](auto md5) -> std::pair<int, int>
-                        {
-                            return std::make_pair(md5[LEADING_ZEROS / 2] & SECOND_DIGIT,
-                                                  md5[LEADING_ZEROS / 2 + 1] >> 4);
-                        });
+        auto view =
+            iota(0) | transform(appendN) | transform([&hasher](const std::string& s) { return hasher(s); }) |
+            filter(hasStartingZeros<LEADING_ZEROS>) |
+            transform(
+                [](auto md5) -> std::pair<int, int>
+                { return std::make_pair(md5[LEADING_ZEROS / 2] & SECOND_DIGIT, md5[LEADING_ZEROS / 2 + 1] >> 4); });
         std::bitset<PASSWORD_LENGTH> seen;
         unsigned part1{};
         unsigned part2{};
@@ -73,12 +76,7 @@ template <int LEADING_ZEROS> StringSolution crack(const std::string& prefix)
 }
 } // namespace
 
-template <> struct SolutionType<YEAR, DAY>
-{
-    using type = aoc::StringSolution;
-};
-
-template <> StringSolution solve<YEAR, DAY>(std::istream& input)
+template <> Solution solve<Y, D>(std::istream& input)
 {
     std::string seed;
     input >> seed;

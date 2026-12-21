@@ -24,6 +24,8 @@ FormatStyle: none
 CheckOptions:
   - key: readability-identifier-naming.VariableCase
     value: camelBack
+  - key: readability-identifier-naming.FunctionCase
+    value: CamelCase
   # Function-object convenience aliases (e.g. lt, times, toVec) are used like
   # functions, so they're named like functions rather than as UPPER_CASE constants.
   - key: readability-identifier-naming.ConstexprVariableIgnoredRegexp

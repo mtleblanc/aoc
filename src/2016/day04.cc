@@ -9,8 +9,9 @@
  */
 namespace aoc
 {
-constexpr size_t YEAR = 2016;
-constexpr size_t DAY = 4;
+constexpr size_t Y = 2016;
+constexpr size_t D = 4;
+using Solution = Solution_t<Y, D>;
 
 namespace
 {
@@ -80,7 +81,7 @@ struct Room
 }
 } // namespace
 
-template <> Solution_t<YEAR, DAY> solve<YEAR, DAY>(std::istream& input)
+template <> Solution solve<Y, D>(std::istream& input)
 {
     auto rooms = readAll<Room>(input);
     auto valid = rooms | std::views::filter(&Room::isValid);

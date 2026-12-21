@@ -9,9 +9,9 @@
  */
 namespace aoc
 {
-constexpr size_t YEAR = 2017;
-constexpr size_t DAY = 23;
-using Solution = Solution_t<YEAR, DAY>;
+constexpr size_t Y = 2017;
+constexpr size_t D = 23;
+using Solution = Solution_t<Y, D>;
 
 namespace Interpreter23
 {
@@ -288,7 +288,7 @@ auto part2()
     return res;
 }
 } // namespace Interpreter23
-template <> Solution solve<YEAR, DAY>(std::istream& input)
+template <> Solution solve<Y, D>(std::istream& input)
 {
     using namespace Interpreter23;
     auto program = readAll<Instruction>(input);

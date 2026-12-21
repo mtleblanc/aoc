@@ -8,8 +8,9 @@
  */
 namespace aoc
 {
-constexpr size_t YEAR = 2015;
-constexpr size_t DAY = 24;
+constexpr size_t Y = 2015;
+constexpr size_t D = 24;
+using Solution = Solution_t<Y, D>;
 
 namespace
 {
@@ -67,7 +68,7 @@ ssize_t pack(std::span<ssize_t> vals, ssize_t target)
 }
 } // namespace
 
-template <> SsizeSolution solve<YEAR, DAY>(std::istream& input)
+template <> Solution solve<Y, D>(std::istream& input)
 {
     auto boxes = readAll<ssize_t>(input);
     auto total = std::ranges::fold_left(boxes, 0, std::plus<>());

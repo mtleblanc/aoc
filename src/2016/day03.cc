@@ -6,8 +6,9 @@
  */
 namespace aoc
 {
-constexpr size_t YEAR = 2016;
-constexpr size_t DAY = 3;
+constexpr size_t Y = 2016;
+constexpr size_t D = 3;
+using Solution = Solution_t<Y, D>;
 
 namespace
 {
@@ -47,7 +48,7 @@ std::vector<Triangle> parseColumns(std::istream& is)
 
 } // namespace
 
-template <> Solution_t<YEAR, DAY> solve<YEAR, DAY>(std::istream& input)
+template <> Solution solve<Y, D>(std::istream& input)
 {
     auto inp = slurp(input);
     auto iss = std::istringstream{inp};

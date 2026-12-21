@@ -9,8 +9,9 @@
 #include "aoc.hh"
 namespace aoc
 {
-constexpr size_t YEAR = 2025;
-constexpr size_t DAY = 6;
+constexpr size_t Y = 2025;
+constexpr size_t D = 6;
+using Solution = Solution_t<Y, D>;
 namespace
 {
 
@@ -61,7 +62,7 @@ ssize_t part2(std::vector<std::string> v)
     return accum;
 }
 } // namespace
-template <> SsizeSolution solve<YEAR, DAY>(std::istream& input)
+template <> Solution solve<Y, D>(std::istream& input)
 {
     auto lines = readAllLines(input);
 
@@ -102,6 +103,6 @@ template <> SsizeSolution solve<YEAR, DAY>(std::istream& input)
     {
         accum += v;
     }
-    return SsizeSolution{accum, part2(lines)};
+    return Solution{accum, part2(lines)};
 }
 } // namespace aoc

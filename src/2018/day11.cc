@@ -6,14 +6,14 @@
  */
 namespace aoc
 {
-constexpr size_t YEAR = 2018;
-constexpr size_t DAY = 11;
+constexpr size_t Y = 2018;
+constexpr size_t D = 11;
 
-template <> struct SolutionType<YEAR, DAY>
+template <> struct SolutionType<Y, D>
 {
     using type = StringSolution;
 };
-using Solution = Solution_t<YEAR, DAY>;
+using Solution = Solution_t<Y, D>;
 
 namespace
 {
@@ -30,8 +30,7 @@ constexpr auto GRID = 300;
 auto makePartials(auto seed)
 {
     // coords range 1..GRID, while partials ranges 0..GRID to make inclusion exclusion caseless
-    auto coords =
-        std::views::cartesian_product(std::views::iota(1, GRID + 1), std::views::iota(1, GRID + 1));
+    auto coords = std::views::cartesian_product(std::views::iota(1, GRID + 1), std::views::iota(1, GRID + 1));
     std::array<std::array<int, GRID + 1>, GRID + 1> partials{};
     for (auto [x, y] : coords)
     {
@@ -60,11 +59,11 @@ auto optimize(const auto& partials)
         // sum of D is sum of all values, minus the values left (C + B), minus the values above (A +
         // B), but B has been subtracted twice, so need to add back once
         auto [x, y, n] = s;
-        return partials[x + n - 1][y + n - 1] + partials[x - 1][y - 1] -
-               partials[x - 1][y + n - 1] - partials[x + n - 1][y - 1];
+        return partials[x + n - 1][y + n - 1] + partials[x - 1][y - 1] - partials[x - 1][y + n - 1] -
+               partials[x + n - 1][y - 1];
     };
 
-    StringSolution res;
+    Solution res;
     {
         // NB GRID - 1, max top left corner for a 3x3 = GRID - 2
         auto squares = cartesian_product(iota(1, GRID - 1), iota(1, GRID - 1), single(3));
@@ -77,8 +76,7 @@ auto optimize(const auto& partials)
             auto [x, y, n] = square;
             return x + n <= GRID + 1 && y + n <= GRID + 1;
         };
-        auto squares = cartesian_product(iota(1, GRID + 1), iota(1, GRID + 1), iota(1, GRID + 1)) |
-                       filter(valid);
+        auto squares = cartesian_product(iota(1, GRID + 1), iota(1, GRID + 1), iota(1, GRID + 1)) | filter(valid);
         auto [x, y, n] = std::ranges::max(squares, {}, powerAt);
         res.part2 = std::format("{},{},{}", x, y, n);
     }
@@ -86,7 +84,7 @@ auto optimize(const auto& partials)
 }
 } // namespace
 
-template <> Solution solve<YEAR, DAY>(std::istream& input)
+template <> Solution solve<Y, D>(std::istream& input)
 {
     auto seed = 0;
     input >> seed;

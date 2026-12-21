@@ -18,8 +18,9 @@
  */
 namespace aoc
 {
-constexpr size_t YEAR = 2024;
-constexpr size_t DAY = 4;
+constexpr size_t Y = 2024;
+constexpr size_t D = 4;
+using Solution = Solution_t<Y, D>;
 
 namespace
 {
@@ -189,7 +190,7 @@ int part2(const WordSearch& ws)
 }
 } // namespace
 
-template <> Solution_t<YEAR, DAY> solve<YEAR, DAY>(std::istream& input)
+template <> Solution solve<Y, D>(std::istream& input)
 {
     WordSearch ws{slurp(input)};
     return {part1(ws), part2(ws)};

@@ -14,8 +14,9 @@
  */
 namespace aoc
 {
-constexpr size_t YEAR = 2024;
-constexpr size_t DAY = 2;
+constexpr size_t Y = 2024;
+constexpr size_t D = 2;
+using Solution = Solution_t<Y, D>;
 
 namespace
 {
@@ -81,7 +82,7 @@ inline bool isSemiGradual(const std::vector<int>& v)
 
 } // namespace
 
-template <> Solution_t<YEAR,DAY> solve<YEAR, DAY>(std::istream& input)
+template <> Solution solve<Y, D>(std::istream& input)
 {
     auto rss = readAllLines(input);
     std::vector<std::vector<int>> rsi;

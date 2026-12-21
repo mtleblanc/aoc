@@ -6,8 +6,14 @@
  */
 namespace aoc
 {
-constexpr size_t YEAR = 2016;
-constexpr size_t DAY = 2;
+constexpr size_t Y = 2016;
+constexpr size_t D = 2;
+
+template <> struct SolutionType<Y, D>
+{
+    using type = StringSolution;
+};
+using Solution = Solution_t<Y, D>;
 
 namespace
 {
@@ -121,12 +127,7 @@ int part2(std::vector<std::string> const& movements)
 }
 } // namespace
 
-template <> struct SolutionType<YEAR, DAY>
-{
-    using type = aoc::StringSolution;
-};
-
-template <> StringSolution solve<YEAR, DAY>(std::istream& input)
+template <> Solution solve<Y, D>(std::istream& input)
 {
     auto movements = readAllLines(input);
     return {std::to_string(part1(movements)), toHex(part2(movements))};

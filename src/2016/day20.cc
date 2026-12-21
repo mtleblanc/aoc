@@ -6,8 +6,9 @@
  */
 namespace aoc
 {
-constexpr size_t YEAR = 2016;
-constexpr size_t DAY = 20;
+constexpr size_t Y = 2016;
+constexpr size_t D = 20;
+using Solution = Solution_t<Y, D>;
 
 namespace
 {
@@ -50,7 +51,7 @@ struct Endpoint
     return is;
 }
 
-LongSolution processBlacklist(const std::vector<Range>& ranges)
+Solution processBlacklist(const std::vector<Range>& ranges)
 {
     std::vector<Endpoint> endpoints;
 #ifdef __cpp_lib_containers_ranges
@@ -93,12 +94,7 @@ LongSolution processBlacklist(const std::vector<Range>& ranges)
 }
 } // namespace
 
-template <> struct SolutionType<YEAR, DAY>
-{
-    using type = LongSolution;
-};
-
-template <> Solution_t<YEAR, DAY> solve<YEAR, DAY>(std::istream& input)
+template <> Solution solve<Y, D>(std::istream& input)
 {
     auto ranges = readAll<Range>(input);
     return processBlacklist(ranges);

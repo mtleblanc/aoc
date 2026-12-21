@@ -30,8 +30,9 @@ Defense +3   80     0       3
  */
 namespace aoc
 {
-constexpr size_t YEAR = 2015;
-constexpr size_t DAY = 21;
+constexpr size_t Y = 2015;
+constexpr size_t D = 21;
+using Solution = Solution_t<Y, D>;
 
 namespace
 {
@@ -176,7 +177,7 @@ ssize_t part2(const Stats& monster)
 
 } // namespace
 
-template <> SsizeSolution solve<YEAR, DAY>(std::istream& input)
+template <> Solution solve<Y, D>(std::istream& input)
 {
 
     auto [hp, damage, armor] =

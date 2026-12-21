@@ -7,8 +7,9 @@
  */
 namespace aoc
 {
-constexpr size_t YEAR = 2015;
-constexpr size_t DAY = 22;
+constexpr size_t Y = 2015;
+constexpr size_t D = 22;
+using Solution = Solution_t<Y, D>;
 
 namespace
 {
@@ -223,7 +224,7 @@ template <resource_t DEGEN> ssize_t optimize(ActionPoint<DEGEN> g)
 }
 } // namespace
 
-template <> SsizeSolution solve<YEAR, DAY>(std::istream& input)
+template <> Solution solve<Y, D>(std::istream& input)
 {
     auto [hp, damage] =
         scn::scan<resource_t, stat_t>(slurp(input), "Hit Points: {}\nDamage: {}\n")->values();

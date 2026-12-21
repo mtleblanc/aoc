@@ -9,8 +9,14 @@
  */
 namespace aoc
 {
-constexpr size_t YEAR = 2016;
-constexpr size_t DAY = 21;
+constexpr size_t Y = 2016;
+constexpr size_t D = 21;
+
+template <> struct SolutionType<Y, D>
+{
+    using type = StringSolution;
+};
+using Solution = Solution_t<Y, D>;
 
 namespace
 {
@@ -126,8 +132,7 @@ struct Reverse : Instr
     Reverse(int first, int second) : first{first}, second{second} {}
     void apply(std::string& str) const override
     {
-        auto sv =
-            std::views::all(str) | std::views::drop(first) | std::views::take(second - first + 1);
+        auto sv = std::views::all(str) | std::views::drop(first) | std::views::take(second - first + 1);
         std::ranges::reverse(sv);
     }
     void unapply(std::string& str) const override
@@ -174,8 +179,7 @@ std::unique_ptr<Instr> parse(const std::string& str)
     }
     if (auto m = ctre::match<ROTATE>(str))
     {
-        return std::make_unique<Rotate>(m.get<1>() == "left" ? m.get<2>().to_number()
-                                                             : -m.get<2>().to_number());
+        return std::make_unique<Rotate>(m.get<1>() == "left" ? m.get<2>().to_number() : -m.get<2>().to_number());
     }
     if (auto m = ctre::match<ROTATE_LETTER>(str))
     {
@@ -193,15 +197,10 @@ std::unique_ptr<Instr> parse(const std::string& str)
 }
 
 } // namespace
-template <> struct SolutionType<YEAR, DAY>
-{
-    using type = StringSolution;
-};
 
-template <> Solution_t<YEAR, DAY> solve<YEAR, DAY>(std::istream& input)
+template <> Solution solve<Y, D>(std::istream& input)
 {
-    auto instructions =
-        std::ranges::to<std::vector>(readAllLines(input) | std::views::transform(parse));
+    auto instructions = std::ranges::to<std::vector>(readAllLines(input) | std::views::transform(parse));
     std::string pass{"abcdefgh"};
     for (auto& instr : instructions)
     {

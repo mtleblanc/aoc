@@ -7,8 +7,9 @@
  */
 namespace aoc
 {
-constexpr size_t YEAR = 2015;
-constexpr size_t DAY = 3;
+constexpr size_t Y = 2015;
+constexpr size_t D = 3;
+using Solution = Solution_t<Y, D>;
 
 namespace
 {
@@ -30,7 +31,7 @@ template <size_t N> Locations<N> step(Locations<N> ls, typename Locations<N>::Lo
 }
 } // namespace
 
-template <> SsizeSolution solve<YEAR, DAY>(std::istream& input)
+template <> Solution solve<Y, D>(std::istream& input)
 {
     auto toMoves = [](auto c)
     {

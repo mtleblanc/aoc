@@ -9,9 +9,9 @@
  */
 namespace aoc
 {
-constexpr size_t YEAR = 2017;
-constexpr size_t DAY = 14;
-using Solution = Solution_t<YEAR, DAY>;
+constexpr size_t Y = 2017;
+constexpr size_t D = 14;
+using Solution = Solution_t<Y, D>;
 
 namespace
 {
@@ -129,7 +129,7 @@ auto part2(auto grid)
     return std::ssize(groups);
 }
 } // namespace
-template <> Solution solve<YEAR, DAY>(std::istream& input)
+template <> Solution solve<Y, D>(std::istream& input)
 {
     auto text = slurp(input);
     auto grid = generateGrid(trim(text));

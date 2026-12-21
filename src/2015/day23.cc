@@ -5,8 +5,9 @@
  */
 namespace aoc
 {
-constexpr size_t YEAR = 2015;
-constexpr size_t DAY = 23;
+constexpr size_t Y = 2015;
+constexpr size_t D = 23;
+using Solution = Solution_t<Y, D>;
 
 namespace
 {
@@ -190,7 +191,7 @@ std::istream& operator>>(std::istream& is, Instruction& ci)
 
 } // namespace
 
-template <> SsizeSolution solve<YEAR, DAY>(std::istream& input)
+template <> Solution solve<Y, D>(std::istream& input)
 {
     std::vector<Instruction> program;
     for (Instruction ci; input >> ci;)

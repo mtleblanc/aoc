@@ -5,8 +5,9 @@
  */
 namespace aoc
 {
-constexpr size_t YEAR = 2015;
-constexpr size_t DAY = 25;
+constexpr size_t Y = 2015;
+constexpr size_t D = 25;
+using Solution = Solution_t<Y, D>;
 namespace
 {
 constexpr ssize_t SEED = 20151125;
@@ -36,7 +37,7 @@ ssize_t pmod(ssize_t n)
     return res;
 }
 } // namespace
-template <> SsizeSolution solve<YEAR, DAY>(std::istream& input)
+template <> Solution solve<Y, D>(std::istream& input)
 {
     std::string in;
     std::getline(input, in);

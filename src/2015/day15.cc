@@ -7,8 +7,9 @@
  */
 namespace aoc
 {
-constexpr size_t YEAR = 2015;
-constexpr size_t DAY = 15;
+constexpr size_t Y = 2015;
+constexpr size_t D = 15;
+using Solution = Solution_t<Y, D>;
 
 namespace
 {
@@ -101,7 +102,7 @@ template <long CAPACITY> std::vector<long> partitionFor(long n, ssize_t d)
 }
 
 template <long CAPACITY, long CALORIES>
-SsizeSolution optimize(const std::vector<Ingredient>& ingredients)
+Solution optimize(const std::vector<Ingredient>& ingredients)
 {
     ssize_t bestPart1{};
     ssize_t bestPart2{};
@@ -121,7 +122,7 @@ SsizeSolution optimize(const std::vector<Ingredient>& ingredients)
 
 } // namespace
 
-template <> SsizeSolution solve<YEAR, DAY>(std::istream& input)
+template <> Solution solve<Y, D>(std::istream& input)
 {
     constexpr long CAPACITY = 100;
     constexpr long CALORIES = 500;

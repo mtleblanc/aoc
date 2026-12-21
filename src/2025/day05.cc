@@ -7,8 +7,9 @@
 #include "aoc.hh"
 namespace aoc
 {
-constexpr size_t YEAR = 2025;
-constexpr size_t DAY = 5;
+constexpr size_t Y = 2025;
+constexpr size_t D = 5;
+using Solution = Solution_t<Y, D>;
 namespace
 {
 struct Range
@@ -35,7 +36,7 @@ struct Event
 };
 } // namespace
 
-template <> SsizeSolution solve<YEAR, DAY>(std::istream& input)
+template <> Solution solve<Y, D>(std::istream& input)
 {
     auto lines = readAllLines(input);
     std::vector<Range> v;
@@ -90,7 +91,7 @@ template <> SsizeSolution solve<YEAR, DAY>(std::istream& input)
         }
     }
 
-    return SsizeSolution{accum, accum2};
+    return Solution{accum, accum2};
 }
 
 } // namespace aoc

@@ -11,8 +11,9 @@
  */
 namespace aoc
 {
-constexpr size_t YEAR = 2016;
-constexpr size_t DAY = 11;
+constexpr size_t Y = 2016;
+constexpr size_t D = 11;
+using Solution = Solution_t<Y, D>;
 
 namespace
 {
@@ -203,7 +204,7 @@ template <> int arraySolve<0>([[maybe_unused]] const std::vector<uint8_t>& start
 
 } // namespace
 
-template <> Solution_t<YEAR, DAY> solve<YEAR, DAY>(std::istream& input)
+template <> Solution solve<Y, D>(std::istream& input)
 {
     constexpr int MAX_CHIPS = 10;
     (void)input;

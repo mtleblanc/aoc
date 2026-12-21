@@ -9,8 +9,9 @@
  */
 namespace aoc
 {
-constexpr size_t YEAR = 2015;
-constexpr size_t DAY = 6;
+constexpr size_t Y = 2015;
+constexpr size_t D = 6;
+using Solution = Solution_t<Y, D>;
 
 namespace
 {
@@ -55,7 +56,7 @@ template <size_t GridSize> struct Grid
 };
 } // namespace
 
-template <> SsizeSolution solve<YEAR, DAY>(std::istream& input)
+template <> Solution solve<Y, D>(std::istream& input)
 {
     constexpr size_t GRID_SIZE = 1000;
     auto lines = readAllLines(input);

@@ -5,8 +5,9 @@
  */
 namespace aoc
 {
-constexpr size_t YEAR = 2015;
-constexpr size_t DAY = 17;
+constexpr size_t Y = 2015;
+constexpr size_t D = 17;
+using Solution = Solution_t<Y, D>;
 
 namespace
 {
@@ -35,7 +36,7 @@ ssize_t part2(std::span<ssize_t> containers, ssize_t target, ssize_t n)
            (containers.front() > target ? 0 : part2(next, target - containers.front(), n - 1));
 }
 } // namespace
-template <> SsizeSolution solve<YEAR, DAY>(std::istream& input)
+template <> Solution solve<Y, D>(std::istream& input)
 {
     constexpr ssize_t TARGET_SIZE = 150;
     std::vector<ssize_t> containers;

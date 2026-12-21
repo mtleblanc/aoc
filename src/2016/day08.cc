@@ -10,8 +10,14 @@
  */
 namespace aoc
 {
-constexpr size_t YEAR = 2016;
-constexpr size_t DAY = 8;
+constexpr size_t Y = 2016;
+constexpr size_t D = 8;
+
+template <> struct SolutionType<Y, D>
+{
+    using type = StringSolution;
+};
+using Solution = Solution_t<Y, D>;
 
 namespace
 {
@@ -75,8 +81,7 @@ using Command = std::variant<RectCommand, RotateRowCommand, RotateColumnCommand>
     return is;
 }
 
-[[maybe_unused]] std::ostream& operator<<(std::ostream& os,
-                                          const std::vector<std::vector<char>>& grid)
+[[maybe_unused]] std::ostream& operator<<(std::ostream& os, const std::vector<std::vector<char>>& grid)
 {
     for (const auto& row : grid)
     {
@@ -127,7 +132,7 @@ template <typename T> struct ColumnIterator
     }
 };
 
-template <int ROWS, int COLS> StringSolution part1(const std::vector<Command>& commands)
+template <int ROWS, int COLS> Solution part1(const std::vector<Command>& commands)
 {
     std::vector<std::vector<char>> grid(ROWS, std::vector<char>(COLS));
     auto rect = [&grid](RectCommand c)
@@ -156,21 +161,17 @@ template <int ROWS, int COLS> StringSolution part1(const std::vector<Command>& c
     std::ostringstream oss;
     oss << grid;
     return {std::to_string(std::ranges::fold_left(
-        grid | std::views::transform([](auto r) { return std::ranges::count(r, 1); }), 0,
-        std::plus<>())), oss.str()};
+                grid | std::views::transform([](auto r) { return std::ranges::count(r, 1); }), 0, std::plus<>())),
+            oss.str()};
 }
 } // namespace
 
-template<> struct SolutionType<YEAR, DAY> {
-    using type = StringSolution;
-};
-
-template <> Solution_t<YEAR, DAY> solve<YEAR, DAY>(std::istream& input)
+template <> Solution solve<Y, D>(std::istream& input)
 {
     constexpr int ROWS = 6;
     constexpr int COLS = 50;
     auto commands = readAll<Command>(input);
-    // part2 is just printed out during part1, SsizeSolution doesn't take strings anyway
+    // part2 is just printed out during part1, Solution doesn't take strings anyway
     return {part1<ROWS, COLS>(commands)};
 }
 } // namespace aoc

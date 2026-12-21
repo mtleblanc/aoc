@@ -9,8 +9,9 @@
  */
 namespace aoc
 {
-constexpr size_t YEAR = 2015;
-constexpr size_t DAY = 9;
+constexpr size_t Y = 2015;
+constexpr size_t D = 9;
+using Solution = Solution_t<Y, D>;
 
 namespace
 {
@@ -52,7 +53,7 @@ long tsp(const std::vector<std::vector<long>>& distanceMatrix, auto reducer)
 }
 
 } // namespace
-template <> SsizeSolution solve<YEAR, DAY>(std::istream& input)
+template <> Solution solve<Y, D>(std::istream& input)
 {
     std::vector<Distance> edges;
     for (Distance d; input >> d;)

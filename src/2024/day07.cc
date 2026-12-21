@@ -8,12 +8,9 @@
  */
 namespace aoc
 {
-constexpr size_t YEAR = 2024;
-constexpr size_t DAY = 7;
-template <> struct SolutionType<YEAR, DAY>
-{
-    using type = LongSolution;
-};
+constexpr size_t Y = 2024;
+constexpr size_t D = 7;
+using Solution = Solution_t<Y, D>;
 
 namespace
 {
@@ -97,15 +94,13 @@ struct Problem
 
 template <size_t Part> auto sumOfValid(const std::vector<Problem>& problems)
 {
-    return rg::fold_left(
-        problems | vw::filter(&Problem::isValid<Part>) | vw::transform(&Problem::target), 0L, plus);
+    return rg::fold_left(problems | vw::filter(&Problem::isValid<Part>) | vw::transform(&Problem::target), 0L, plus);
 }
 
 } // namespace
-template <> Solution_t<YEAR, DAY> solve<YEAR, DAY>(std::istream& input)
+template <> Solution solve<Y, D>(std::istream& input)
 {
-    const auto problems =
-        readAllLines(input) | vw::transform([](const auto& line) { return Problem{line}; }) | toVec;
+    const auto problems = readAllLines(input) | vw::transform([](const auto& line) { return Problem{line}; }) | toVec;
     return {sumOfValid<1>(problems), sumOfValid<2>(problems)};
 }
 } // namespace aoc

@@ -7,8 +7,9 @@
  */
 namespace aoc
 {
-constexpr int YEAR = 2016;
-constexpr int DAY = 15;
+constexpr size_t Y = 2016;
+constexpr size_t D = 15;
+using Solution = Solution_t<Y, D>;
 
 namespace
 {
@@ -21,8 +22,8 @@ struct Disc
 
 [[maybe_unused]] std::istream& operator>>(std::istream& is, Disc& d)
 {
-    constexpr auto PAT = ctll::fixed_string(
-        R"(Disc #(\d+) has (\d+) positions; at time=(\d+), it is at position (\d+).)");
+    constexpr auto PAT =
+        ctll::fixed_string(R"(Disc #(\d+) has (\d+) positions; at time=(\d+), it is at position (\d+).)");
     constexpr auto ID = 1;
     constexpr auto MOD = 2;
     constexpr auto START_TIME = 3;
@@ -112,7 +113,7 @@ class ChineseRemainder
 
 } // namespace
 
-template <> Solution_t<YEAR, DAY> solve<YEAR, DAY>(std::istream& input)
+template <> Solution solve<Y, D>(std::istream& input)
 {
     constexpr auto PART2_DISC = 11;
     auto discs = readAll<Disc>(input);

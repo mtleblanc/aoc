@@ -14,17 +14,18 @@
  */
 namespace aoc
 {
-constexpr size_t YEAR = 2024;
-constexpr size_t DAY = 3;
+constexpr size_t Y = 2024;
+constexpr size_t D = 3;
+using Solution = Solution_t<Y, D>;
 
 namespace
 {
 const std::regex rgx(R"((?:mul\((\d{1,3}),(\d{1,3})\))|(do(?:n't)?))");
 }
-template <> Solution_t<YEAR,DAY> solve<YEAR, DAY>(std::istream& input)
+template <> Solution solve<Y, D>(std::istream& input)
 {
     auto in = slurp(input);
-    Solution_t<YEAR,DAY> s;
+    Solution s;
     bool on{true};
     for (auto rit = std::sregex_iterator(in.begin(), in.end(), rgx); rit != std::sregex_iterator();
          ++rit)

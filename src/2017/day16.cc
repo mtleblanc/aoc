@@ -7,15 +7,14 @@
  */
 namespace aoc
 {
-constexpr size_t YEAR = 2017;
-constexpr size_t DAY = 16;
+constexpr size_t Y = 2017;
+constexpr size_t D = 16;
 
-template <> struct SolutionType<YEAR, DAY>
+template <> struct SolutionType<Y, D>
 {
-    using type = aoc::StringSolution;
+    using type = StringSolution;
 };
-
-using Solution = Solution_t<YEAR, DAY>;
+using Solution = Solution_t<Y, D>;
 
 namespace
 {
@@ -95,13 +94,12 @@ struct Instruction
 };
 } // namespace
 
-template <> Solution solve<YEAR, DAY>(std::istream& input)
+template <> Solution solve<Y, D>(std::istream& input)
 {
     static constexpr auto PART2_REPEATS = 1'000'000'000UZ;
     auto instructions = std::ranges::to<std::vector>(
         trim(slurp(input)) | std::views::split(',') |
-        std::views::transform([](auto sv)
-                              { return Instruction{std::string_view{sv.begin(), sv.end()}}; }));
+        std::views::transform([](auto sv) { return Instruction{std::string_view{sv.begin(), sv.end()}}; }));
 
     auto order = std::ranges::to<std::string>(std::views::iota('a', static_cast<char>('a' + N)));
     auto orders = std::vector<std::string>{};

@@ -10,9 +10,9 @@
  */
 namespace aoc
 {
-constexpr size_t YEAR = 2018;
-constexpr size_t DAY = 4;
-using Solution = Solution_t<YEAR, DAY>;
+constexpr size_t Y = 2018;
+constexpr size_t D = 4;
+using Solution = Solution_t<Y, D>;
 
 namespace
 {
@@ -40,18 +40,18 @@ auto parse(std::string_view event)
     enum PAT_GROUPS
     {
         FULLTEXT,
-        YEAR,
+        Y,
         MONTH,
-        DAY,
+        D,
         HOUR,
         MINUTE,
         TEXT,
     };
     if (auto m = ctre::match<PAT>(event))
     {
-        auto res = Event{.year = m.get<YEAR>().to_number(),
+        auto res = Event{.year = m.get<Y>().to_number(),
                          .month = m.get<MONTH>().to_number(),
-                         .day = m.get<DAY>().to_number(),
+                         .day = m.get<D>().to_number(),
                          .hour = m.get<HOUR>().to_number(),
                          .minute = m.get<MINUTE>().to_number()};
         auto text = m.get<TEXT>().view();
@@ -136,7 +136,7 @@ auto findSleepy(std::span<Event> events)
 }
 } // namespace
 
-template <> Solution solve<YEAR, DAY>(std::istream& input)
+template <> Solution solve<Y, D>(std::istream& input)
 {
     auto lines = readAllLines(input);
     std::ranges::sort(lines);

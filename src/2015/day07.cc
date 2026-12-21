@@ -10,8 +10,9 @@
  */
 namespace aoc
 {
-constexpr size_t YEAR = 2015;
-constexpr size_t DAY = 7;
+constexpr size_t Y = 2015;
+constexpr size_t D = 7;
+using Solution = Solution_t<Y, D>;
 
 namespace
 {
@@ -142,7 +143,7 @@ template <typename T> auto buildCircuit(const std::vector<std::string>& connecti
 }
 } // namespace
 
-template <> SsizeSolution solve<YEAR, DAY>(std::istream& input)
+template <> Solution solve<Y, D>(std::istream& input)
 {
     auto lines = readAllLines(input);
     auto circuit = buildCircuit<uint16_t>(lines);

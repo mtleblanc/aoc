@@ -9,9 +9,9 @@
  */
 namespace aoc
 {
-constexpr size_t YEAR = 2018;
-constexpr size_t DAY = 3;
-using Solution = Solution_t<YEAR, DAY>;
+constexpr size_t Y = 2018;
+constexpr size_t D = 3;
+using Solution = Solution_t<Y, D>;
 
 namespace
 {
@@ -45,7 +45,7 @@ Claim parse(std::string_view sv)
 }
 } // namespace
 
-template <> Solution solve<YEAR, DAY>(std::istream& input)
+template <> Solution solve<Y, D>(std::istream& input)
 {
     using namespace std::views;
     auto claims = std::ranges::to<std::vector>(readAllLines(input) | transform(parse));

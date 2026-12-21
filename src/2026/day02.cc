@@ -7,9 +7,9 @@
  */
 namespace aoc
 {
-constexpr size_t YEAR = 2026;
-constexpr size_t DAY = 2;
-using Solution = Solution_t<YEAR, DAY>;
+constexpr size_t Y = 2026;
+constexpr size_t D = 2;
+using Solution = Solution_t<Y, D>;
 
 namespace
 {
@@ -40,7 +40,7 @@ auto distance(const auto& instructions)
 }
 } // namespace
 
-template <> Solution solve<YEAR, DAY>(std::istream& input)
+template <> Solution solve<Y, D>(std::istream& input)
 {
     auto instructions = trim(slurp(input)) | std::views::transform(index) | toVec;
     auto part1 = distance(instructions);

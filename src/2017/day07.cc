@@ -13,13 +13,14 @@
  */
 namespace aoc
 {
-constexpr size_t YEAR = 2017;
-constexpr size_t DAY = 7;
-template <> struct SolutionType<YEAR, DAY>
+constexpr size_t Y = 2017;
+constexpr size_t D = 7;
+
+template <> struct SolutionType<Y, D>
 {
     using type = StringSolution;
 };
-using Solution = Solution_t<YEAR, DAY>;
+using Solution = Solution_t<Y, D>;
 
 namespace
 {
@@ -36,8 +37,7 @@ class ProgramTower
     {
         for (const auto& p : description)
         {
-            static constexpr auto NAME_AND_WEIGHT =
-                ctll::fixed_string(R"((\w*) \((\d+)\)(?: -> (.*))?)");
+            static constexpr auto NAME_AND_WEIGHT = ctll::fixed_string(R"((\w*) \((\d+)\)(?: -> (.*))?)");
             auto m = ctre::match<NAME_AND_WEIGHT>(p);
             if (!m)
             {
@@ -123,8 +123,7 @@ class ProgramTower
 
 // Included for completeness, only needed if the imbalanced node is directly connected to the root,
 // which is not the case for the input
-template <typename P = std::identity>
-auto oddOneOut(const std::ranges::forward_range auto& r, P proj)
+template <typename P = std::identity> auto oddOneOut(const std::ranges::forward_range auto& r, P proj)
 {
     auto it = r.begin();
     if (it == r.end())
@@ -139,8 +138,7 @@ auto oddOneOut(const std::ranges::forward_range auto& r, P proj)
     auto second = std::invoke(proj, *it);
     if (first == second)
     {
-        return (std::ranges::find_if_not(
-            it, r.end(), [&first](const auto& e) { return e == first; }, proj));
+        return (std::ranges::find_if_not(it, r.end(), [&first](const auto& e) { return e == first; }, proj));
     }
     if (++it == r.end())
     {
@@ -177,8 +175,7 @@ auto oddOneOut(const std::ranges::forward_range auto& r, P proj)
     return (*bad)->weight + (*other)->totalWeight - (*bad)->totalWeight;
 }
 
-template <typename P = std::identity>
-auto allEqual(const std::ranges::input_range auto& r, P proj = {})
+template <typename P = std::identity> auto allEqual(const std::ranges::input_range auto& r, P proj = {})
 {
     auto it = r.begin();
     if (it == r.end())
@@ -222,8 +219,7 @@ auto correctImbalance(const ProgramTower::Program* program, int target)
         }
         target -= program->weight;
         target /= static_cast<int>(std::ssize(kids));
-        auto next = std::ranges::find_if_not(
-            kids, [target](const auto& v) { return v == target; }, TOTAL_WEIGHT);
+        auto next = std::ranges::find_if_not(kids, [target](const auto& v) { return v == target; }, TOTAL_WEIGHT);
         assert(next != program->children.end());
         program = *next;
     }
@@ -256,7 +252,7 @@ auto correctImbalance(const ProgramTower::Program* program)
 }
 } // namespace
 
-template <> Solution solve<YEAR, DAY>(std::istream& input)
+template <> Solution solve<Y, D>(std::istream& input)
 {
     auto lines = readAllLines(input);
     auto programTower = ProgramTower{lines};

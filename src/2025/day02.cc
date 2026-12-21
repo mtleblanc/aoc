@@ -5,8 +5,9 @@
 #include "aoc.hh"
 namespace aoc
 {
-constexpr size_t YEAR = 2025;
-constexpr size_t DAY = 2;
+constexpr size_t Y = 2025;
+constexpr size_t D = 2;
+using Solution = Solution_t<Y, D>;
 namespace
 {
 constexpr auto BASE = 10L;
@@ -31,13 +32,13 @@ template <typename T> T ipow(T base, T exp)
 }
 
 // will overflow by 16 digits, possibly at 14
-SsizeSolution improvedHelper(ssize_t from, ssize_t to, ssize_t digits)
+Solution improvedHelper(ssize_t from, ssize_t to, ssize_t digits)
 {
     ssize_t lim = ipow(BASE, digits);
     assert(from < to);
     assert(from >= lim / BASE);
     assert(to < lim);
-    SsizeSolution accum;
+    Solution accum;
     constexpr std::array<ssize_t, 6> POS{2, 3, 5, 7, 11, 13}; // NOLINT(*-magic-numbers)
     constexpr std::array<ssize_t, 4> NEG{6, 10, 14, 15};      // NOLINT(*-magic-numbers)
     for (auto it : POS)
@@ -99,11 +100,11 @@ SsizeSolution improvedHelper(ssize_t from, ssize_t to, ssize_t digits)
     return accum;
 }
 
-SsizeSolution improved(ssize_t from, ssize_t to)
+Solution improved(ssize_t from, ssize_t to)
 {
     ssize_t digits = 1;
     ssize_t pow = BASE;
-    SsizeSolution accum;
+    Solution accum;
     while (from < to)
     {
         while (from >= pow)
@@ -117,10 +118,10 @@ SsizeSolution improved(ssize_t from, ssize_t to)
     return accum;
 }
 } // namespace
-template <> SsizeSolution solve<YEAR, DAY>(std::istream& input)
+template <> Solution solve<Y, D>(std::istream& input)
 {
     ssize_t maxmax{};
-    SsizeSolution accum;
+    Solution accum;
 
     while (input)
     {

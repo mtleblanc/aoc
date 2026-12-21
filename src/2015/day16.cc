@@ -8,8 +8,9 @@
  */
 namespace aoc
 {
-constexpr ssize_t YEAR = 2015;
-constexpr size_t DAY = 16;
+constexpr ssize_t Y = 2015;
+constexpr size_t D = 16;
+using Solution = Solution_t<Y, D>;
 
 namespace
 {
@@ -104,7 +105,7 @@ Matcher gt(ssize_t value)
 }
 } // namespace
 
-template <> SsizeSolution solve<YEAR, DAY>(std::istream& input)
+template <> Solution solve<Y, D>(std::istream& input)
 {
     // NOLINTBEGIN
     std::map<std::string, Matcher> search{{"children", eq(3UL)}, {"cats", gt(7UL)},

@@ -6,8 +6,9 @@
  */
 namespace aoc
 {
-constexpr size_t YEAR = 2016;
-constexpr size_t DAY = 18;
+constexpr size_t Y = 2016;
+constexpr size_t D = 18;
+using Solution = Solution_t<Y, D>;
 
 namespace
 {
@@ -34,7 +35,7 @@ template <int ROWS> int countSafe(std::string row)
 }
 } // namespace
 
-template <> Solution_t<YEAR, DAY> solve<YEAR, DAY>(std::istream& input)
+template <> Solution solve<Y, D>(std::istream& input)
 {
     constexpr auto PART1_ROWS = 40;
     constexpr auto PART2_ROWS = 400000;

@@ -10,8 +10,9 @@
  */
 namespace aoc
 {
-constexpr size_t YEAR = 2016;
-constexpr size_t DAY = 24;
+constexpr size_t Y = 2016;
+constexpr size_t D = 24;
+using Solution = Solution_t<Y, D>;
 
 namespace
 {
@@ -69,7 +70,7 @@ template <typename T, std::unsigned_integral I = unsigned> class VisitSet
 };
 } // namespace
 
-template <> Solution_t<YEAR, DAY> solve<YEAR, DAY>(std::istream& input)
+template <> Solution solve<Y, D>(std::istream& input)
 {
     const auto maze = slurp(input);
     const auto stride = std::ranges::distance(maze.begin(), std::ranges::find(maze, '\n')) + 1;

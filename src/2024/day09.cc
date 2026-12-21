@@ -8,9 +8,9 @@
  */
 namespace aoc
 {
-constexpr size_t YEAR = 2024;
-constexpr size_t DAY = 9;
-using Solution = Solution_t<YEAR, DAY>;
+constexpr size_t Y = 2024;
+constexpr size_t D = 9;
+using Solution = Solution_t<Y, D>;
 
 namespace
 {
@@ -112,7 +112,7 @@ auto part2(std::vector<int> blocks)
 }
 
 } // namespace
-template <> Solution_t<YEAR, DAY> solve<YEAR, DAY>(std::istream& input)
+template <> Solution solve<Y, D>(std::istream& input)
 {
     auto blocks = trim(slurp(input)) | vw::transform([](auto c) { return c - '0'; }) | toVec;
     if (blocks.empty())

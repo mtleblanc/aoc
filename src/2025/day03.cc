@@ -4,8 +4,9 @@
 #include <utility>
 namespace aoc
 {
-constexpr size_t YEAR = 2025;
-constexpr size_t DAY = 3;
+constexpr size_t Y = 2025;
+constexpr size_t D = 3;
+using Solution = Solution_t<Y, D>;
 namespace
 {
 template <int N> ssize_t solveFor(const std::vector<std::string>& lines)
@@ -53,11 +54,11 @@ template <int N> ssize_t solveFor(const std::vector<std::string>& lines)
     return accum;
 }
 } // namespace
-template <> SsizeSolution solve<YEAR, DAY>(std::istream& input)
+template <> Solution solve<Y, D>(std::istream& input)
 {
     auto lines = readAllLines(input);
     constexpr int PART1_N = 2;
     constexpr int PART2_N = 12;
-    return SsizeSolution{solveFor<PART1_N>(lines), solveFor<PART2_N>(lines)};
+    return Solution{solveFor<PART1_N>(lines), solveFor<PART2_N>(lines)};
 }
 } // namespace aoc

@@ -6,7 +6,7 @@
 namespace aoc
 {
 
-template <typename T = int> struct GeneralSolution
+template <typename T = long> struct GeneralSolution
 {
     T part1;
     T part2;
@@ -19,37 +19,13 @@ template <typename T = int> struct GeneralSolution
     }
 };
 
-using SsizeSolution = GeneralSolution<ssize_t>;
-using IntSolution = GeneralSolution<int>;
-using LongSolution = GeneralSolution<int64_t>;
+using LongSolution = GeneralSolution<>;
 using StringSolution = GeneralSolution<std::string>;
 
 template <size_t Y, size_t D> struct SolutionType
 {
     using type = GeneralSolution<>;
 };
-
-// NOLINTBEGIN (cppcoreguidelines-avoid-magic-numbers)
-template <size_t D> struct SolutionType<2015, D>
-{
-    using type = SsizeSolution;
-};
-
-template <size_t D> struct SolutionType<2024, D>
-{
-    using type = LongSolution;
-};
-
-template <size_t D> struct SolutionType<2025, D>
-{
-    using type = SsizeSolution;
-};
-
-template <size_t D> struct SolutionType<2026, D>
-{
-    using type = LongSolution;
-};
-// NOLINTEND
 
 template <size_t Y, size_t D> using Solution_t = typename SolutionType<Y, D>::type;
 

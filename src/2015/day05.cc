@@ -8,8 +8,9 @@
  */
 namespace aoc
 {
-constexpr size_t YEAR = 2015;
-constexpr size_t DAY = 5;
+constexpr size_t Y = 2015;
+constexpr size_t D = 5;
+using Solution = Solution_t<Y, D>;
 
 namespace
 {
@@ -56,7 +57,7 @@ bool isNicePart2(const std::string_view str)
 
 } // namespace
 
-template <> SsizeSolution solve<YEAR, DAY>(std::istream& input)
+template <> Solution solve<Y, D>(std::istream& input)
 {
     auto strings = readAllLines(input);
 

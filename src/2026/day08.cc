@@ -12,6 +12,7 @@ namespace aoc
 {
 constexpr size_t Y = 2026;
 constexpr size_t D = 8;
+
 template <> struct SolutionType<Y, D>
 {
     using type = StringSolution;
@@ -81,8 +82,7 @@ constexpr auto originalIndex(long seedLength, long dst)
 constexpr auto password(std::string_view seed, long start, long length)
 {
     return std::views::iota(start, start + length) |
-           std::views::transform([=](auto dst)
-                                 { return seed[originalIndex(std::ssize(seed), dst)]; }) |
+           std::views::transform([=](auto dst) { return seed[originalIndex(std::ssize(seed), dst)]; }) |
            std::ranges::to<std::string>();
 }
 

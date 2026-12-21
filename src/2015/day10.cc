@@ -4,8 +4,9 @@
  */
 namespace aoc
 {
-constexpr size_t YEAR = 2015;
-constexpr size_t DAY = 10;
+constexpr size_t Y = 2015;
+constexpr size_t D = 10;
+using Solution = Solution_t<Y, D>;
 
 namespace
 {
@@ -44,7 +45,7 @@ void lookAndSay(const std::vector<Digit>& in, std::vector<Digit>& out)
 }
 } // namespace
 
-template <> SsizeSolution solve<YEAR, DAY>(std::istream& input)
+template <> Solution solve<Y, D>(std::istream& input)
 {
     std::vector<Digit> sequence;
     for (char c{}; input >> c;)

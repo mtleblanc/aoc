@@ -7,9 +7,9 @@
  */
 namespace aoc
 {
-constexpr size_t YEAR = 2026;
-constexpr size_t DAY = 3;
-using Solution = Solution_t<YEAR, DAY>;
+constexpr size_t Y = 2026;
+constexpr size_t D = 3;
+using Solution = Solution_t<Y, D>;
 
 namespace
 {
@@ -30,7 +30,7 @@ auto coordSet(const auto& data)
 }
 } // namespace
 
-template <> Solution solve<YEAR, DAY>(std::istream& input)
+template <> Solution solve<Y, D>(std::istream& input)
 {
     auto data = readAllLines(input);
     auto rows = std::ssize(data);

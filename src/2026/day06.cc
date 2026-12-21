@@ -13,13 +13,14 @@
  */
 namespace aoc
 {
-constexpr size_t YEAR = 2026;
-constexpr size_t DAY = 6;
-template <> struct SolutionType<YEAR, DAY>
+constexpr size_t Y = 2026;
+constexpr size_t D = 6;
+
+template <> struct SolutionType<Y, D>
 {
     using type = StringSolution;
 };
-using Solution = Solution_t<YEAR, DAY>;
+using Solution = Solution_t<Y, D>;
 
 namespace
 {
@@ -158,7 +159,7 @@ constexpr auto populateCoordinates(std::vector<Light>& lights)
 
 } // namespace
 
-template <> Solution solve<YEAR, DAY>(std::istream& input)
+template <> Solution solve<Y, D>(std::istream& input)
 {
     const auto lines = readAllLines(input);
     auto sol = Solution{};

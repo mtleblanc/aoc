@@ -7,8 +7,9 @@
  */
 namespace aoc
 {
-constexpr size_t YEAR = 2015;
-constexpr size_t DAY = 8;
+constexpr size_t Y = 2015;
+constexpr size_t D = 8;
+using Solution = Solution_t<Y, D>;
 
 namespace
 {
@@ -43,7 +44,7 @@ ssize_t encodeCost(const std::string& literal)
 }
 } // namespace
 
-template <> SsizeSolution solve<YEAR, DAY>(std::istream& input)
+template <> Solution solve<Y, D>(std::istream& input)
 {
     auto lines = readAllLines(input);
 

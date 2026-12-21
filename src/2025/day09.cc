@@ -7,8 +7,9 @@
 #include "aoc.hh"
 namespace aoc
 {
-constexpr size_t YEAR = 2025;
-constexpr size_t DAY = 9;
+constexpr size_t Y = 2025;
+constexpr size_t D = 9;
+using Solution = Solution_t<Y, D>;
 namespace
 {
 struct Corner
@@ -103,7 +104,7 @@ ssize_t part2(const std::vector<Corner>& v)
 
 } // namespace
 
-template <> SsizeSolution solve<YEAR, DAY>(std::istream& input)
+template <> Solution solve<Y, D>(std::istream& input)
 {
     auto lines = readAllLines(input);
     std::vector<Corner> v;
@@ -117,6 +118,6 @@ template <> SsizeSolution solve<YEAR, DAY>(std::istream& input)
         v.emplace_back();
         iss >> v.back();
     }
-    return SsizeSolution{part1(v), part2(v)};
+    return Solution{part1(v), part2(v)};
 }
 } // namespace aoc

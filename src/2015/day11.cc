@@ -7,12 +7,14 @@
  */
 namespace aoc
 {
-constexpr size_t YEAR = 2015;
-constexpr size_t DAY = 11;
-template <> struct SolutionType<YEAR, DAY>
+constexpr size_t Y = 2015;
+constexpr size_t D = 11;
+
+template <> struct SolutionType<Y, D>
 {
     using type = StringSolution;
 };
+using Solution = Solution_t<Y, D>;
 
 namespace
 {
@@ -70,7 +72,7 @@ auto advance(std::string& password)
 }
 } // namespace
 
-template <> StringSolution solve<YEAR, DAY>(std::istream& input)
+template <> Solution solve<Y, D>(std::istream& input)
 {
     auto part1 = std::string{trim(slurp(input))};
     while (!isValid(part1))

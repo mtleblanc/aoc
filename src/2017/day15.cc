@@ -7,9 +7,9 @@
  */
 namespace aoc
 {
-constexpr size_t YEAR = 2017;
-constexpr size_t DAY = 15;
-using Solution = Solution_t<YEAR, DAY>;
+constexpr size_t Y = 2017;
+constexpr size_t D = 15;
+using Solution = Solution_t<Y, D>;
 
 namespace
 {
@@ -87,7 +87,7 @@ void part2(Residue aSeed, Residue bSeed, int& out)
 }
 } // namespace
 
-template <> Solution solve<YEAR, DAY>(std::istream& input)
+template <> Solution solve<Y, D>(std::istream& input)
 {
     auto starts = readNumbers<Residue>(slurp(input));
     assert(starts.size() == 2);

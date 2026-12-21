@@ -7,14 +7,9 @@
  */
 namespace aoc
 {
-constexpr size_t YEAR = 2018;
-constexpr size_t DAY = 9;
-
-template <> struct SolutionType<YEAR, DAY>
-{
-    using type = LongSolution;
-};
-using Solution = Solution_t<YEAR, DAY>;
+constexpr size_t Y = 2018;
+constexpr size_t D = 9;
+using Solution = Solution_t<Y, D>;
 
 namespace
 {
@@ -59,7 +54,7 @@ auto simulate(auto players, auto marbles)
 }
 } // namespace
 
-template <> Solution solve<YEAR, DAY>(std::istream& input)
+template <> Solution solve<Y, D>(std::istream& input)
 {
     auto numbers = readNumbers(slurp(input));
     if (numbers.size() != 2)

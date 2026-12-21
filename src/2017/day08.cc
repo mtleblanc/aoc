@@ -9,9 +9,9 @@
  */
 namespace aoc
 {
-constexpr size_t YEAR = 2017;
-constexpr size_t DAY = 8;
-using Solution = Solution_t<YEAR, DAY>;
+constexpr size_t Y = 2017;
+constexpr size_t D = 8;
+using Solution = Solution_t<Y, D>;
 
 namespace
 {
@@ -139,7 +139,7 @@ int Instruction::apply(auto& registerFile) const
 }
 } // namespace
 
-template <> Solution solve<YEAR, DAY>(std::istream& input)
+template <> Solution solve<Y, D>(std::istream& input)
 {
     auto program = readAll<Instruction>(input);
     std::map<std::string, int> registerFile;

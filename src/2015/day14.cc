@@ -7,8 +7,9 @@
  */
 namespace aoc
 {
-constexpr size_t YEAR = 2015;
-constexpr size_t DAY = 14;
+constexpr size_t Y = 2015;
+constexpr size_t D = 14;
+using Solution = Solution_t<Y, D>;
 
 namespace
 {
@@ -68,7 +69,7 @@ template <ssize_t RACE_DURATION> ssize_t race(std::vector<Reindeer>& deer)
 }
 
 } // namespace
-template <> SsizeSolution solve<YEAR, DAY>(std::istream& input)
+template <> Solution solve<Y, D>(std::istream& input)
 {
     constexpr ssize_t RACE_DURATION = 2503;
     std::vector<Reindeer> deer;

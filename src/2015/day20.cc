@@ -6,8 +6,9 @@
  */
 namespace aoc
 {
-constexpr size_t YEAR = 2015;
-constexpr size_t DAY = 20;
+constexpr size_t Y = 2015;
+constexpr size_t D = 20;
+using Solution = Solution_t<Y, D>;
 
 namespace
 {
@@ -93,7 +94,7 @@ template <ssize_t LIM> ssize_t d1Limited(ssize_t n)
 
 } // namespace
 
-template <> SsizeSolution solve<YEAR, DAY>(std::istream& input)
+template <> Solution solve<Y, D>(std::istream& input)
 {
     constexpr ssize_t P1_MULT = 10;
     constexpr ssize_t P2_MULT = 11;

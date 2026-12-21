@@ -16,8 +16,9 @@
 
 namespace aoc
 {
-constexpr size_t YEAR = 2025;
-constexpr size_t DAY = 1;
+constexpr size_t Y = 2025;
+constexpr size_t D = 1;
+using Solution = Solution_t<Y, D>;
 
 namespace
 {
@@ -89,7 +90,7 @@ template <class T, T N> std::istream& operator>>(std::istream& is, Dial<T, N>& d
     return is;
 }
 } // namespace
-template <> SsizeSolution solve<YEAR, DAY>(std::istream& input)
+template <> Solution solve<Y, D>(std::istream& input)
 {
     constexpr auto N = 100;
     constexpr auto D = 50;
@@ -97,6 +98,6 @@ template <> SsizeSolution solve<YEAR, DAY>(std::istream& input)
     while (input >> d)
     {
     }
-    return SsizeSolution{d.landedZero(), d.rotations()};
+    return Solution{d.landedZero(), d.rotations()};
 }
 } // namespace aoc

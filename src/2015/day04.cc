@@ -9,8 +9,9 @@
  */
 namespace aoc
 {
-constexpr size_t YEAR = 2015;
-constexpr size_t DAY = 4;
+constexpr size_t Y = 2015;
+constexpr size_t D = 4;
+using Solution = Solution_t<Y, D>;
 
 namespace
 {
@@ -89,7 +90,7 @@ template <ssize_t N> ssize_t parallelSolve(const std::string& prefix)
 
 } // namespace
 
-template <> SsizeSolution solve<YEAR, DAY>(std::istream& input)
+template <> Solution solve<Y, D>(std::istream& input)
 {
     auto prefix = std::string{trim(slurp(input))};
     constexpr ssize_t PART1_ZEROS = 5;

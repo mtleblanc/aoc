@@ -12,8 +12,9 @@
 #include "aoc.hh"
 namespace aoc
 {
-constexpr size_t YEAR = 2025;
-constexpr size_t DAY = 10;
+constexpr size_t Y = 2025;
+constexpr size_t D = 10;
+using Solution = Solution_t<Y, D>;
 namespace
 {
 using Q = Rational<int>;
@@ -287,7 +288,7 @@ ssize_t part2(std::vector<Problem>& v)
 }
 } // namespace
 
-template <> SsizeSolution solve<YEAR, DAY>(std::istream& input)
+template <> Solution solve<Y, D>(std::istream& input)
 {
     auto lines = readAllLines(input);
     std::vector<Problem> v;

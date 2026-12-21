@@ -4,8 +4,9 @@
 #include "aoc.hh"
 namespace aoc
 {
-constexpr size_t YEAR = 2025;
-constexpr size_t DAY = 4;
+constexpr size_t Y = 2025;
+constexpr size_t D = 4;
+using Solution = Solution_t<Y, D>;
 namespace
 {
 struct Grid
@@ -97,11 +98,11 @@ ssize_t part2(Grid g)
     return accum;
 }
 } // namespace
-template <> SsizeSolution solve<YEAR, DAY>(std::istream& input)
+template <> Solution solve<Y, D>(std::istream& input)
 {
     auto lines = readAllLines(input);
     Grid g{lines};
-    return SsizeSolution{part1(g), part2(g)};
+    return Solution{part1(g), part2(g)};
 }
 
 } // namespace aoc

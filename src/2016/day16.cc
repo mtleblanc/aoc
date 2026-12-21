@@ -6,8 +6,14 @@
  */
 namespace aoc
 {
-constexpr size_t YEAR = 2016;
-constexpr size_t DAY = 16;
+constexpr size_t Y = 2016;
+constexpr size_t D = 16;
+
+template <> struct SolutionType<Y, D>
+{
+    using type = StringSolution;
+};
+using Solution = Solution_t<Y, D>;
 
 namespace
 {
@@ -46,12 +52,7 @@ template <size_t N> std::string expandAndCheck(std::string data)
 }
 } // namespace
 
-template <> struct SolutionType<YEAR, DAY>
-{
-    using type = aoc::StringSolution;
-};
-
-template <> StringSolution solve<YEAR, DAY>(std::istream& input)
+template <> Solution solve<Y, D>(std::istream& input)
 {
     constexpr auto PART1_DISK = 272UZ;
     constexpr auto PART2_DISK = 35651584UZ;

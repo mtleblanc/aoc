@@ -5,8 +5,9 @@
  */
 namespace aoc
 {
-constexpr size_t YEAR = 2024;
-constexpr size_t DAY = 6;
+constexpr size_t Y = 2024;
+constexpr size_t D = 6;
+using Solution = Solution_t<Y, D>;
 
 namespace
 {
@@ -66,7 +67,7 @@ struct Solver
 
     auto solve()
     {
-        auto sol = Solution_t<YEAR, DAY>{};
+        auto sol = Solution{};
         auto part1States = States(grid_.size());
         if (runUntilLoopOrExit(part1States))
         {
@@ -101,7 +102,7 @@ struct Solver
 
 } // namespace
 
-template <> Solution_t<YEAR, DAY> solve<YEAR, DAY>(std::istream& input)
+template <> Solution solve<Y, D>(std::istream& input)
 {
     return Solver{Grid{readAllLines(input), Border}}.solve();
 }

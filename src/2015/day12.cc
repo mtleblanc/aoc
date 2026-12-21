@@ -5,8 +5,9 @@
  */
 namespace aoc
 {
-constexpr size_t YEAR = 2015;
-constexpr size_t DAY = 12;
+constexpr size_t Y = 2015;
+constexpr size_t D = 12;
+using Solution = Solution_t<Y, D>;
 
 namespace
 {
@@ -49,7 +50,7 @@ ssize_t part2(const json& data)
 
 } // namespace
 
-template <> SsizeSolution solve<YEAR, DAY>(std::istream& input)
+template <> Solution solve<Y, D>(std::istream& input)
 {
     using json = nlohmann::json;
     json data = json::parse(input);

@@ -9,8 +9,9 @@
  */
 namespace aoc
 {
-constexpr size_t YEAR = 2016;
-constexpr size_t DAY = 14;
+constexpr size_t Y = 2016;
+constexpr size_t D = 14;
+using Solution = Solution_t<Y, D>;
 
 namespace
 {
@@ -132,7 +133,7 @@ template <typename F> int generateOTPs(const std::string& seed, F& f)
     return 0;
 }
 } // namespace
-template <> Solution_t<YEAR, DAY> solve<YEAR, DAY>(std::istream& input)
+template <> Solution solve<Y, D>(std::istream& input)
 {
     std::string seed;
     input >> seed;

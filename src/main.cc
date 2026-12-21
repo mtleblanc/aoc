@@ -56,7 +56,7 @@ template <size_t Y> struct YearPrinter
 
 int main(int argc, char* argv[])
 {
-    constexpr auto YEAR = 2024;
+    constexpr auto Y = 2024;
     constexpr auto DAYS = 25;
 
     bool includeSlow = false;
@@ -69,5 +69,5 @@ int main(int argc, char* argv[])
         }
     }
 
-    YearPrinter<YEAR>{}.printAll<DAYS>(false, includeSlow);
+    YearPrinter<Y>{}.printAll<DAYS>(false, includeSlow);
 }

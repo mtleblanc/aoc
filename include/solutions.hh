@@ -1,135 +1,42 @@
 #pragma once
 #include "aoc.hh"
+#include <algorithm>
 
 namespace aoc
 {
 
 // NOLINTBEGIN (cppcoreguidelines-avoid-magic-numbers)
-template <> struct SolutionType<2015, 11>
+consteval auto stringDays()
 {
-    using type = StringSolution;
-};
-template <> struct SolutionType<2016, 2>
-{
-    using type = StringSolution;
-};
+    auto ret = std::vector<std::pair<size_t, size_t>>{};
+    ret.emplace_back(2015, 11);
+    for (auto d : {2, 5, 6, 8, 16, 17, 21})
+    {
+        ret.emplace_back(2016, d);
+    }
+    for (auto d : {7, 10, 16, 19})
+    {
+        ret.emplace_back(2017, d);
+    }
+    for (auto d : {2, 7, 10, 11, 13})
+    {
+        ret.emplace_back(2018, d);
+    }
+    for (auto d : {6, 7, 8})
+    {
+        ret.emplace_back(2026, d);
+    }
+    return ret;
+}
 
-template <> struct SolutionType<2016, 5>
+consteval auto isStringDay(size_t Y, size_t D)
 {
-    using type = StringSolution;
-};
+    return std::ranges::contains(stringDays(), std::make_pair(Y, D));
+}
 
-template <> struct SolutionType<2016, 6>
-{
-    using type = StringSolution;
-};
-
-template <> struct SolutionType<2016, 8>
-{
-    using type = StringSolution;
-};
-
-template <> struct SolutionType<2016, 9>
-{
-    using type = LongSolution;
-};
-
-template <> struct SolutionType<2016, 16>
-{
-    using type = StringSolution;
-};
-
-template <> struct SolutionType<2016, 17>
-{
-    using type = StringSolution;
-};
-
-template <> struct SolutionType<2016, 20>
-{
-    using type = LongSolution;
-};
-
-template <> struct SolutionType<2016, 21>
-{
-    using type = StringSolution;
-};
-
-template <> struct SolutionType<2017, 07>
-{
-    using type = StringSolution;
-};
-
-template <> struct SolutionType<2017, 10>
-{
-    using type = StringSolution;
-};
-
-template <> struct SolutionType<2017, 16>
-{
-    using type = StringSolution;
-};
-
-template <> struct SolutionType<2017, 19>
-{
-    using type = StringSolution;
-};
-
-template <> struct SolutionType<2018, 2>
-{
-    using type = StringSolution;
-};
-
-template <> struct SolutionType<2018, 7>
-{
-    using type = StringSolution;
-};
-
-template <> struct SolutionType<2018, 9>
-{
-    using type = LongSolution;
-};
-
-template <> struct SolutionType<2018, 10>
-{
-    using type = StringSolution;
-};
-
-template <> struct SolutionType<2018, 11>
-{
-    using type = StringSolution;
-};
-
-template <> struct SolutionType<2018, 12>
-{
-    using type = LongSolution;
-};
-
-template <> struct SolutionType<2018, 13>
-{
-    using type = StringSolution;
-};
-
-template <> struct SolutionType<2018, 14>
-{
-    using type = LongSolution;
-};
-
-template <> struct SolutionType<2024, 7>
-{
-    using type = LongSolution;
-};
-
-template <> struct SolutionType<2026, 6>
-{
-    using type = StringSolution;
-};
-
-template <> struct SolutionType<2026, 7>
-{
-    using type = StringSolution;
-};
-
-template <> struct SolutionType<2026, 8>
+template <size_t Y, size_t D>
+    requires(isStringDay(Y, D))
+struct SolutionType<Y, D>
 {
     using type = StringSolution;
 };

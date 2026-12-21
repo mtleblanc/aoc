@@ -117,7 +117,7 @@ struct SearchView : std::ranges::view_interface<SearchView<Node, Dist, Map, Neig
 template <typename Node, typename Dist = long, typename Map = std::flat_map<Node, Dist>, typename NeighbourF,
           typename HeuristicF = decltype([](auto) { return Dist{}; })>
 
-auto searchRange(Node start, NeighbourF neighbours, HeuristicF h = {})
+auto search(Node start, NeighbourF neighbours, HeuristicF h = {})
 {
     return SearchView<Node, Dist, Map, NeighbourF, HeuristicF>{
         start,

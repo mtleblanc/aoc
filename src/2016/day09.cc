@@ -5,15 +5,15 @@
  */
 namespace aoc
 {
-constexpr size_t YEAR = 2016;
-constexpr size_t DAY = 9;
+constexpr size_t Y = 2016;
+constexpr size_t D = 9;
+using Solution = Solution_t<Y, D>;
 
 namespace
 {
-LongSolution decompress(std::istream& input,
-                                    int64_t limit = std::numeric_limits<int64_t>::max())
+Solution decompress(std::istream& input, int64_t limit = std::numeric_limits<int64_t>::max())
 {
-    LongSolution sz{};
+    Solution sz{};
     auto before = input.tellg();
     for (char c{}; input.tellg() - before < limit && input >> c;)
     {
@@ -42,12 +42,7 @@ LongSolution decompress(std::istream& input,
 }
 } // namespace
 
-template <> struct SolutionType<YEAR, DAY>
-{
-    using type = LongSolution;
-};
-
-template <> Solution_t<YEAR, DAY> solve<YEAR, DAY>(std::istream& input)
+template <> Solution solve<Y, D>(std::istream& input)
 {
     return decompress(input);
 }

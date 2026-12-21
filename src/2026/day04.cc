@@ -8,9 +8,9 @@
  */
 namespace aoc
 {
-constexpr size_t YEAR = 2026;
-constexpr size_t DAY = 4;
-using Solution = Solution_t<YEAR, DAY>;
+constexpr size_t Y = 2026;
+constexpr size_t D = 4;
+using Solution = Solution_t<Y, D>;
 namespace
 {
 
@@ -37,7 +37,7 @@ constexpr auto minCode(std::string_view code) -> int
 
 } // namespace
 
-template <> Solution solve<YEAR, DAY>(std::istream& input)
+template <> Solution solve<Y, D>(std::istream& input)
 {
     auto barcodes = readAllLines(input);
     auto part1 = std::ranges::fold_left(barcodes | std::views::transform(minCode), 0, plus);

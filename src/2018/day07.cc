@@ -10,14 +10,14 @@
  */
 namespace aoc
 {
-constexpr size_t YEAR = 2018;
-constexpr size_t DAY = 7;
+constexpr size_t Y = 2018;
+constexpr size_t D = 7;
 
-template <> struct SolutionType<YEAR, DAY>
+template <> struct SolutionType<Y, D>
 {
     using type = StringSolution;
 };
-using Solution = Solution_t<YEAR, DAY>;
+using Solution = Solution_t<Y, D>;
 
 namespace
 {
@@ -116,7 +116,7 @@ template <int Workers, int Duration> auto parallelTopSort(const auto& requiremen
 }
 } // namespace
 
-template <> Solution solve<YEAR, DAY>(std::istream& input)
+template <> Solution solve<Y, D>(std::istream& input)
 {
     constexpr static auto PRE = 5;
     constexpr static auto POST = 36;

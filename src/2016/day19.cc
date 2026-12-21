@@ -10,8 +10,9 @@
  */
 namespace aoc
 {
-constexpr size_t YEAR = 2016;
-constexpr size_t DAY = 19;
+constexpr size_t Y = 2016;
+constexpr size_t D = 19;
+using Solution = Solution_t<Y, D>;
 
 namespace
 {
@@ -146,7 +147,7 @@ namespace
 }
 } // namespace
 
-template <> Solution_t<YEAR, DAY> solve<YEAR, DAY>(std::istream& input)
+template <> Solution solve<Y, D>(std::istream& input)
 {
     int n{};
     input >> n;
