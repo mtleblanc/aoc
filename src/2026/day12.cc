@@ -25,8 +25,7 @@ using Coord = std::pair<long, long>;
 using Neighbour = std::pair<Coord, long>;
 using Edges = std::flat_map<Coord, std::vector<Neighbour>>;
 using Distances = std::flat_map<Coord, long>;
-using RoomList =
-    std::array<Room, static_cast<size_t>(std::numeric_limits<unsigned char>::max()) + 1>;
+using RoomList = std::array<Room, static_cast<size_t>(std::numeric_limits<unsigned char>::max()) + 1>;
 
 struct Graph
 {
@@ -82,8 +81,7 @@ struct Room
 
     static auto isEdge(long size)
     {
-        return [=](auto c)
-        { return std::max(c.first, c.second) == size - 1 || std::min(c.first, c.second) == 0; };
+        return [=](auto c) { return std::max(c.first, c.second) == size - 1 || std::min(c.first, c.second) == 0; };
     }
 
     static auto edgeDirection(long size, Coord c)
@@ -105,8 +103,7 @@ struct Room
 
     static auto isInBounds(long size)
     {
-        return [=](auto c)
-        { return std::max(c.first, c.second) <= size - 1 && std::min(c.first, c.second) >= 0; };
+        return [=](auto c) { return std::max(c.first, c.second) <= size - 1 && std::min(c.first, c.second) >= 0; };
     }
 
     auto populateDistances(auto&& distanceFromNodeFunction)
@@ -171,14 +168,11 @@ struct RecursiveSolver
 
     auto setBorder()
     {
-        border.assign_range(vw::iota(0L, width) |
-                            vw::transform(
-                                [width = width](auto i)
-                                {
-                                    return std::array{Coord{0, i}, Coord{i, 0}, Coord{width - 1, i},
-                                                      Coord{i, width - 1}};
-                                }) |
-                            vw::join);
+        border.assign_range(
+            vw::iota(0L, width) |
+            vw::transform([width = width](auto i)
+                          { return std::array{Coord{0, i}, Coord{i, 0}, Coord{width - 1, i}, Coord{i, width - 1}}; }) |
+            vw::join);
         rg::sort(border);
         auto excess = rg::unique(border);
         border.erase(excess.begin(), excess.end());
@@ -207,8 +201,7 @@ struct RecursiveSolver
         }
 
         if (std::ssize(room.mundane) != width || std::ssize(room.recursive) != width ||
-            std::ssize(room.mundane.front()) != width ||
-            std::ssize(room.recursive.front()) != width)
+            std::ssize(room.mundane.front()) != width || std::ssize(room.recursive.front()) != width)
         {
             // we could handle non-square rectangular rooms if they all had the same dimensions, and
             // different dimensions on recursive and mundane, but the input has all squares so we
@@ -259,10 +252,7 @@ struct RecursiveSolver
             leftExits |
             vw::transform(
                 [&](auto from)
-                {
-                    return graph.edges[from] |
-                           vw::filter([=](auto p) { return isRightExit(p.first); }) | vw::values;
-                }) |
+                { return graph.edges[from] | vw::filter([=](auto p) { return isRightExit(p.first); }) | vw::values; }) |
             vw::join | toVec;
         if (leftToRightDistances.empty())
         {
@@ -281,8 +271,7 @@ auto Room::recursiveRoom(auto p) const -> Room&
 
 auto Room::findMundaneExits() -> void
 {
-    currentGraph.exteriorNodes.assign_range(
-        solver->border | vw::filter([&](auto c) { return mundaneCell(c) == '.'; }));
+    currentGraph.exteriorNodes.assign_range(solver->border | vw::filter([&](auto c) { return mundaneCell(c) == '.'; }));
 }
 
 auto Room::findRecursiveExits() -> void
@@ -314,7 +303,9 @@ auto Room::mundaneDistances(Coord start) const -> Distances
         }
         return ret;
     };
-    return dijkstra(start, neighbours);
+    auto search = searchRange(start, std::move(neighbours));
+    std::ignore = rg::distance(search);
+    return std::move(search.g);
 }
 
 auto Room::recursiveDistances(Coord start) const -> Distances
@@ -325,8 +316,7 @@ auto Room::recursiveDistances(Coord start) const -> Distances
     const auto reduce = [=](Coord c)
     {
         auto [y, x] = c;
-        return std::make_tuple(Coord{y / stepWidth, x / stepWidth},
-                               Coord{y % stepWidth, x % stepWidth});
+        return std::make_tuple(Coord{y / stepWidth, x / stepWidth}, Coord{y % stepWidth, x % stepWidth});
     };
 
     auto neighbours = [&, width, reduce](Coord coord) -> auto
