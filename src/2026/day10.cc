@@ -33,7 +33,7 @@ struct AStarSolver
     using CoordList = InPlaceVector<Coord, MaxRobots>;
     using Direction = int;
     using Distance = int;
-    using DistanceMap = std::unordered_map<CoordList, Distance, CoordList::Hasher>;
+    using DistanceMap = std::unordered_map<CoordList, Distance>;
 
     std::string maze;
     int width;

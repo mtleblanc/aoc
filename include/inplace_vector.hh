@@ -65,15 +65,22 @@ template <typename T, size_t N> struct InPlaceVector
     {
         return rg::equal(*this, o);
     }
+};
 
-    struct Hasher
-    {
-        size_t operator()(const InPlaceVector<T, N>& vec) const
-        {
-            constexpr auto Rotation = 13U;
-            return rg::fold_left(vec, 0UZ, [](size_t acc, const T& next)
-                                 { return std::rotl(acc, Rotation) ^ std::hash<T>{}(next); });
-        }
-    };
+template <typename T>
+concept Hashable = requires(const T& t) {
+    { std::hash<T>{}(t) } -> std::convertible_to<std::size_t>;
 };
 } // namespace aoc
+
+template <typename T, size_t N>
+    requires aoc::Hashable<T>
+struct std::hash<aoc::InPlaceVector<T, N>>
+{
+    size_t operator()(const aoc::InPlaceVector<T, N>& vec) const
+    {
+        constexpr auto Rotation = 13U;
+        return std::ranges::fold_left(vec, 0UZ, [](size_t acc, const T& next)
+                                      { return std::rotl(acc, Rotation) ^ std::hash<T>{}(next); });
+    }
+};
