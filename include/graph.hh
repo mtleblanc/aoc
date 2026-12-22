@@ -1,26 +1,58 @@
 #pragma once
 
+#include <algorithm>
 #include <flat_map>
+#include <functional>
 #include <iterator>
+#include <optional>
 #include <ranges>
+#include <type_traits>
+#include <utility>
+#include <vector>
 namespace aoc
 {
-template <typename Node, typename Dist, typename Map, typename NeighbourF, typename HeuristicF>
-struct SearchView : std::ranges::view_interface<SearchView<Node, Dist, Map, NeighbourF, HeuristicF>>
+template <typename T> struct MoveableBox : std::optional<T>
 {
-    using Edge =
-        std::remove_cvref_t<std::ranges::range_reference_t<std::invoke_result_t<const NeighbourF&, const Node&>>>;
+    MoveableBox() = default;
+    MoveableBox(T&& t) : std::optional<T>(std::move(t)) {}
+    MoveableBox(const T& t) : std::optional<T>(t) {}
+    MoveableBox(const MoveableBox<T>&) = delete;
+    MoveableBox(MoveableBox<T>&&) = default;
+    MoveableBox& operator=(const MoveableBox<T>&) = delete;
+    MoveableBox& operator=(MoveableBox<T>&& o) noexcept(std::is_nothrow_move_constructible_v<T>)
+    {
+        if (this != &o)
+        {
+            if (o)
+            {
+                std::optional<T>::emplace(std::move(*o));
+            }
+            else
+            {
+                std::optional<T>::reset();
+            }
+        }
+        return *this;
+    }
+    ~MoveableBox() = default;
+};
+
+// Not a view on purpose.  Copies aren't cheap
+template <typename Node, typename Dist, typename Map, typename NeighbourF, typename HeuristicF> struct SearchRange
+{
+    using Edge = std::remove_cvref_t<std::ranges::range_reference_t<std::invoke_result_t<NeighbourF&, const Node&>>>;
     static constexpr bool unitWeights = std::same_as<Edge, Node>;
 
     Map g;
-    NeighbourF neighbours;
-    HeuristicF h;
+    MoveableBox<NeighbourF> neighbours;
+    MoveableBox<HeuristicF> h;
+    bool finished{};
 
     std::vector<std::pair<Dist, Node>> frontier;
     std::pair<Dist, Node> current;
 
-    SearchView() = default;
-    SearchView(Node start, NeighbourF neighbours, HeuristicF h)
+    SearchRange() = default;
+    SearchRange(Node start, NeighbourF neighbours, HeuristicF h)
         : g{{start, {}}}, neighbours{std::move(neighbours)}, h{std::move(h)}, current{{}, std::move(start)}
     {
     }
@@ -31,10 +63,9 @@ struct SearchView : std::ranges::view_interface<SearchView<Node, Dist, Map, Neig
         using difference_type = std::ptrdiff_t;
         using value_type = std::pair<Dist, Node>;
 
-        SearchView* view;
-        bool finished{};
+        SearchRange* range;
 
-        Iterator(SearchView* view) : view{view} {}
+        Iterator(SearchRange* range) : range{range} {}
 
         Iterator(const Iterator&) = delete;
         Iterator(Iterator&&) = default;
@@ -46,9 +77,9 @@ struct SearchView : std::ranges::view_interface<SearchView<Node, Dist, Map, Neig
         {
             constexpr auto proj = [](const auto& pair) { return pair.first; };
 
-            const auto [dist, cur] = view->current;
+            const auto [dist, cur] = range->current;
 
-            for (auto&& edge : view->neighbours(cur))
+            for (auto&& edge : std::invoke(*range->neighbours, cur))
             {
                 const auto& [next, len] = [&]() -> decltype(auto)
                 {
@@ -62,28 +93,28 @@ struct SearchView : std::ranges::view_interface<SearchView<Node, Dist, Map, Neig
                     }
                 }();
                 const auto distN = dist + len;
-                auto [it, inserted] = view->g.try_emplace(next, distN);
+                auto [it, inserted] = range->g.try_emplace(next, distN);
                 auto& nextDist = it->second;
                 if (inserted || nextDist > distN)
                 {
                     nextDist = distN;
-                    view->frontier.emplace_back(distN + std::invoke(view->h, next), next);
-                    std::ranges::push_heap(view->frontier, std::greater{}, proj);
+                    range->frontier.emplace_back(distN + std::invoke(*range->h, next), next);
+                    std::ranges::push_heap(range->frontier, std::greater{}, proj);
                 }
             }
 
-            while (!view->frontier.empty())
+            while (!range->frontier.empty())
             {
-                std::ranges::pop_heap(view->frontier, std::greater{}, proj);
-                view->current = std::move(view->frontier.back());
-                view->frontier.pop_back();
-                view->current.first -= std::invoke(view->h, view->current.second);
-                if (view->current.first == view->g.at(view->current.second))
+                std::ranges::pop_heap(range->frontier, std::greater{}, proj);
+                range->current = std::move(range->frontier.back());
+                range->frontier.pop_back();
+                range->current.first -= std::invoke(*range->h, range->current.second);
+                if (range->current.first == range->g.at(range->current.second))
                 {
                     return *this;
                 }
             }
-            finished = true;
+            range->finished = true;
             return *this;
         }
 
@@ -92,17 +123,20 @@ struct SearchView : std::ranges::view_interface<SearchView<Node, Dist, Map, Neig
             operator++();
         }
 
-        auto& operator*() const
+        const auto& operator*() const
         {
-            return view->current;
+            return range->current;
         }
 
         friend bool operator==(const Iterator& it, std::default_sentinel_t /*unused*/)
         {
-            return it.finished;
+            return it.range->finished;
         }
     };
 
+    /**
+     * Invalidated if range moves
+     */
     auto begin() -> Iterator
     {
         return Iterator{this};
@@ -114,16 +148,23 @@ struct SearchView : std::ranges::view_interface<SearchView<Node, Dist, Map, Neig
     }
 };
 
-template <typename Node, typename Dist = long, typename Map = std::flat_map<Node, Dist>, typename NeighbourF,
-          typename HeuristicF = decltype([](auto) { return Dist{}; })>
+template <typename Dist> struct ZeroHeuristic
+{
+    constexpr static auto operator()(const auto& /*unused*/)
+    {
+        return Dist{};
+    }
+};
 
+// TODO: What should default Map be?
+template <typename Node, typename Dist = long, typename Map = std::flat_map<Node, Dist>, typename NeighbourF,
+          typename HeuristicF = ZeroHeuristic<Dist>>
 auto search(Node start, NeighbourF neighbours, HeuristicF h = {})
 {
-    return SearchView<Node, Dist, Map, NeighbourF, HeuristicF>{
-        start,
-        neighbours,
-        h,
+    return SearchRange<Node, Dist, Map, NeighbourF, HeuristicF>{
+        std::move(start),
+        std::move(neighbours),
+        std::move(h),
     };
 }
-
 } // namespace aoc
