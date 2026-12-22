@@ -46,14 +46,14 @@ template <typename Node, typename Dist, typename Map, typename NeighbourF, typen
     Map g;
     MoveableBox<NeighbourF> neighbours;
     MoveableBox<HeuristicF> h;
-    bool finished{};
 
     std::vector<std::pair<Dist, Node>> frontier;
-    std::pair<Dist, Node> current;
+    Dist headDistance{};
 
     SearchRange() = default;
     SearchRange(Node start, NeighbourF neighbours, HeuristicF h)
-        : g{{start, {}}}, neighbours{std::move(neighbours)}, h{std::move(h)}, current{{}, std::move(start)}
+        : g{{start, {}}}, neighbours{std::move(neighbours)}, h{std::move(h)},
+          frontier{{std::invoke(*(this->h), start), std::move(start)}}
     {
     }
 
@@ -63,8 +63,100 @@ template <typename Node, typename Dist, typename Map, typename NeighbourF, typen
         using difference_type = std::ptrdiff_t;
         using value_type = std::pair<Dist, Node>;
 
+      private:
         SearchRange* range;
+        constexpr static auto proj = [](const auto& pair) { return pair.first; };
 
+        // All these helpers could be const since all mutation is behind the range pointer, but mutating functions are
+        // intentionally left non-const for type checking
+        const auto& headDistance() const
+        {
+            return range->headDistance;
+        }
+
+        auto& headDistance()
+        {
+            return range->headDistance;
+        }
+
+        auto empty() const
+        {
+            return range->frontier.empty();
+        }
+
+        auto h(const Node& node) const
+        {
+            return std::invoke(*range->h, node);
+        }
+
+        auto g(const Node& node) const
+        {
+            return range->g.at(node);
+        }
+
+        auto neighbours(const Node& node) const
+        {
+            return std::invoke(*range->neighbours, node);
+        }
+
+        const auto& head() const
+        {
+            return range->frontier.front();
+        }
+
+        auto popHead()
+        {
+            std::ranges::pop_heap(range->frontier, std::greater{}, proj);
+            auto ret = std::move(range->frontier.back());
+            range->frontier.pop_back();
+            return ret;
+        }
+
+        auto push(const Node& node, Dist dist)
+        {
+            range->frontier.emplace_back(dist, node);
+            std::ranges::push_heap(range->frontier, std::greater{}, proj);
+        }
+
+        auto relax(const Node& node, Dist dist)
+        {
+            auto [it, inserted] = range->g.try_emplace(node, dist);
+            auto& nextDist = it->second;
+            if (!inserted && nextDist <= dist)
+            {
+                return;
+            }
+            nextDist = dist;
+            push(node, dist + h(node));
+        }
+
+        static auto decompose(auto&& edge) -> decltype(auto)
+        {
+            if constexpr (unitWeights)
+            {
+                return std::pair<const Node&, Dist>{edge, 1};
+            }
+            else
+            {
+                return std::forward<decltype(edge)>(edge);
+            }
+        }
+
+        auto advanceHead()
+        {
+            while (!range->frontier.empty())
+            {
+                const auto& [f, next] = head();
+                headDistance() = g(next);
+                if (f == headDistance() + h(next))
+                {
+                    return;
+                }
+                std::ignore = popHead();
+            }
+        }
+
+      public:
         Iterator(SearchRange* range) : range{range} {}
 
         Iterator(const Iterator&) = delete;
@@ -75,46 +167,13 @@ template <typename Node, typename Dist, typename Map, typename NeighbourF, typen
 
         auto& operator++()
         {
-            constexpr auto proj = [](const auto& pair) { return pair.first; };
-
-            const auto [dist, cur] = range->current;
-
-            for (auto&& edge : std::invoke(*range->neighbours, cur))
+            auto [f, current] = popHead();
+            for (auto&& edge : neighbours(current))
             {
-                const auto& [next, len] = [&]() -> decltype(auto)
-                {
-                    if constexpr (unitWeights)
-                    {
-                        return std::pair<const Node&, Dist>{edge, 1};
-                    }
-                    else
-                    {
-                        return std::forward<decltype(edge)>(edge);
-                    }
-                }();
-                const auto distN = dist + len;
-                auto [it, inserted] = range->g.try_emplace(next, distN);
-                auto& nextDist = it->second;
-                if (inserted || nextDist > distN)
-                {
-                    nextDist = distN;
-                    range->frontier.emplace_back(distN + std::invoke(*range->h, next), next);
-                    std::ranges::push_heap(range->frontier, std::greater{}, proj);
-                }
+                const auto& [next, len] = decompose(edge);
+                relax(next, headDistance() + len);
             }
-
-            while (!range->frontier.empty())
-            {
-                std::ranges::pop_heap(range->frontier, std::greater{}, proj);
-                range->current = std::move(range->frontier.back());
-                range->frontier.pop_back();
-                range->current.first -= std::invoke(*range->h, range->current.second);
-                if (range->current.first == range->g.at(range->current.second))
-                {
-                    return *this;
-                }
-            }
-            range->finished = true;
+            advanceHead();
             return *this;
         }
 
@@ -123,14 +182,14 @@ template <typename Node, typename Dist, typename Map, typename NeighbourF, typen
             operator++();
         }
 
-        const auto& operator*() const
+        auto operator*() const
         {
-            return range->current;
+            return std::make_pair(headDistance(), std::ref(head().second));
         }
 
         friend bool operator==(const Iterator& it, std::default_sentinel_t /*unused*/)
         {
-            return it.range->finished;
+            return it.empty();
         }
     };
 

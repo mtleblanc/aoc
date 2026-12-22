@@ -5,36 +5,46 @@ set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-# Fetch dependencies
+# Thin static archives: the .a references the object files instead of copying them, which saves a
+# second copy of every object (libsolutions.a is 100+ MB in debug-info builds). GNU ar only, and
+# the archive breaks if the object files are moved or deleted.
+if(NOT APPLE)
+    set(CMAKE_CXX_ARCHIVE_CREATE "<CMAKE_AR> qcT <TARGET> <LINK_FLAGS> <OBJECTS>")
+    set(CMAKE_CXX_ARCHIVE_APPEND "<CMAKE_AR> qT <TARGET> <LINK_FLAGS> <OBJECTS>")
+endif()
+
+# Fetch dependencies as release tarballs (pinned by hash) rather than git clones: no .git history
+# in every build directory (json's alone is ~330 MB). To upgrade one, change the URL and update
+# URL_HASH (sha256sum of the downloaded archive).
 include(FetchContent)
 
 # Fetch Catch2 for testing
 FetchContent_Declare(
   Catch2
-  GIT_REPOSITORY https://github.com/catchorg/Catch2.git
-  GIT_TAG        v3.12.0
+  URL            https://github.com/catchorg/Catch2/archive/refs/tags/v3.12.0.tar.gz
+  URL_HASH       SHA256=e077079f214afc99fee940d91c14cf1a8c1d378212226bb9f50efff75fe07b23
 )
 
 # Fetch nlohmann/json for JSON parsing
 FetchContent_Declare(
   json
-  GIT_REPOSITORY https://github.com/nlohmann/json.git
-  GIT_TAG        v3.12.0
+  URL            https://github.com/nlohmann/json/releases/download/v3.12.0/json.tar.xz
+  URL_HASH       SHA256=42f6e95cad6ec532fd372391373363b62a14af6d771056dbfc86160e6dfff7aa
 )
 
 # Fetch scnlib for input parsing
 FetchContent_Declare(
   scn
-  GIT_REPOSITORY https://github.com/eliaskosunen/scnlib.git
-  GIT_TAG        v4.0.1
+  URL            https://github.com/eliaskosunen/scnlib/archive/refs/tags/v4.0.1.tar.gz
+  URL_HASH       SHA256=ece17b26840894cc57a7127138fe4540929adcb297524dec02c490c233ff46a7
   SYSTEM
 )
 
 # Fetch CTRE for compile-time regular expressions
 FetchContent_Declare(
   ctre
-  GIT_REPOSITORY https://github.com/hanickadot/compile-time-regular-expressions.git
-  GIT_TAG        v3.9.0
+  URL            https://github.com/hanickadot/compile-time-regular-expressions/archive/refs/tags/v3.9.0.tar.gz
+  URL_HASH       SHA256=55778712968d4f3ad00e9d20fc4d2149d14d96b4ff3dab086613797cd2ccd2b2
   SYSTEM
 )
 
