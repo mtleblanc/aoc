@@ -1,6 +1,9 @@
 // NOLINTBEGIN
 #include "graph.hh"
+#include <catch2/catch_template_test_macros.hpp>
 #include <catch2/catch_test_macros.hpp>
+
+#include <flat_map>
 
 #include <limits>
 #include <map>
@@ -152,13 +155,41 @@ void checkAgainst(const std::vector<std::pair<long, int>>& got, const std::vecto
         CHECK(seen[n] == (ref[n] == Inf ? 0 : 1));
     }
 }
+
+// Two ways to ask for an unweighted search with no heuristic: leave the heuristic defaulted, or pass
+// one that also returns zero. They must behave identically; which algorithm each one ends up using
+// is the implementation's business, so tests are run over both instead of asserting on that.
+struct DefaultHeuristic
+{
+};
+
+struct ExplicitZero
+{
+    static constexpr int operator()(const auto& /*unused*/)
+    {
+        return 0;
+    }
+};
+
+template <typename H, typename Node, typename Dist = long, typename Map = std::flat_map<Node, Dist>, typename NB>
+auto searchWith(Node start, NB nb)
+{
+    if constexpr (std::same_as<H, DefaultHeuristic>)
+    {
+        return aoc::search<Node, Dist, Map>(std::move(start), std::move(nb));
+    }
+    else
+    {
+        return aoc::search<Node, Dist, Map>(std::move(start), std::move(nb), H{});
+    }
+}
 } // namespace
 
 // ---- Range / concept properties --------------------------------------------------------------
 
-TEST_CASE("search: range concepts", "[graph]")
+TEMPLATE_TEST_CASE("search: range concepts", "[graph]", DefaultHeuristic, ExplicitZero)
 {
-    auto s = search(0, [](int n) { return std::vector<int>{n + 1}; });
+    auto s = searchWith<TestType>(0, [](int n) { return std::vector<int>{n + 1}; });
     using S = decltype(s);
 
     STATIC_CHECK(rg::input_range<S>);
@@ -174,12 +205,12 @@ TEST_CASE("search: range concepts", "[graph]")
 
     // Same call shape gives the same type (no per-call default-argument lambda)
     auto nb = [](int n) { return std::vector<int>{n + 1}; };
-    STATIC_CHECK(std::same_as<decltype(search(0, nb)), decltype(search(0, nb))>);
+    STATIC_CHECK(std::same_as<decltype(searchWith<TestType>(0, nb)), decltype(searchWith<TestType>(0, nb))>);
 }
 
-TEST_CASE("search: dereference does not expose a mutable node", "[graph]")
+TEMPLATE_TEST_CASE("search: dereference does not expose a mutable node", "[graph]", DefaultHeuristic, ExplicitZero)
 {
-    auto s = search(0, [](int n) { return std::vector<int>{n + 1}; });
+    auto s = searchWith<TestType>(0, [](int n) { return std::vector<int>{n + 1}; });
     using Ref = rg::range_reference_t<decltype(s)>;
     using NodeRef = std::tuple_element_t<1, Ref>;
     // Runtime CHECK rather than STATIC_CHECK so a failure is reported, not a build break.
@@ -189,15 +220,15 @@ TEST_CASE("search: dereference does not expose a mutable node", "[graph]")
 
 // ---- Basic behaviour -------------------------------------------------------------------------
 
-TEST_CASE("search: start only", "[graph]")
+TEMPLATE_TEST_CASE("search: start only", "[graph]", DefaultHeuristic, ExplicitZero)
 {
-    auto got = collect(search(7, [](int) { return std::vector<int>{}; }));
+    auto got = collect(searchWith<TestType>(7, [](int) { return std::vector<int>{}; }));
     REQUIRE(got == std::vector<std::pair<long, int>>{{0, 7}});
 }
 
-TEST_CASE("search: self loops and duplicate edges", "[graph]")
+TEMPLATE_TEST_CASE("search: self loops and duplicate edges", "[graph]", DefaultHeuristic, ExplicitZero)
 {
-    auto got = collect(search(0,
+    auto got = collect(searchWith<TestType>(0,
                               [](int n)
                               {
                                   if (n >= 3)
@@ -209,10 +240,10 @@ TEST_CASE("search: self loops and duplicate edges", "[graph]")
     REQUIRE(got == std::vector<std::pair<long, int>>{{0, 0}, {1, 1}, {2, 2}, {3, 3}});
 }
 
-TEST_CASE("search: cycle terminates and yields each node once", "[graph]")
+TEMPLATE_TEST_CASE("search: cycle terminates and yields each node once", "[graph]", DefaultHeuristic, ExplicitZero)
 {
     constexpr int N = 10;
-    auto got = collect(search(0, [](int n) { return std::vector<int>{(n + 1) % N, (n + N - 1) % N}; }));
+    auto got = collect(searchWith<TestType>(0, [](int n) { return std::vector<int>{(n + 1) % N, (n + N - 1) % N}; }));
     std::vector<long> ref(N);
     for (int i = 0; i < N; ++i)
     {
@@ -221,22 +252,70 @@ TEST_CASE("search: cycle terminates and yields each node once", "[graph]")
     checkAgainst(got, ref);
 }
 
-TEST_CASE("search: unreachable nodes are not yielded", "[graph]")
+TEMPLATE_TEST_CASE("search: unreachable nodes are not yielded", "[graph]", DefaultHeuristic, ExplicitZero)
 {
     // 0 -> 1 -> 2, 3 -> 0 (3 unreachable from 0)
     const std::vector<std::vector<int>> adj{{1}, {2}, {}, {0}};
-    auto got = collect(search(0, [&](int n) { return adj[n]; }));
+    auto got = collect(searchWith<TestType>(0, [&](int n) { return adj[n]; }));
     checkAgainst(got, {0, 1, 2, Inf});
 }
 
-TEST_CASE("search: unit weights on random grids match reference BFS", "[graph]")
+TEMPLATE_TEST_CASE("search: unit weights on random grids match reference distances", "[graph]", DefaultHeuristic, ExplicitZero)
 {
     std::mt19937 rng{12345};
     for (int trial = 0; trial < 50; ++trial)
     {
         auto g = randomGrid(rng, 12, 9, 0.3);
-        auto got = collect(search(0, g.neighbours()));
+        auto got = collect(searchWith<TestType>(0, g.neighbours()));
         checkAgainst(got, gridReference(g, 0));
+    }
+}
+
+TEMPLATE_TEST_CASE("search: unit weights on random directed graphs match reference distances", "[graph]",
+                   DefaultHeuristic, ExplicitZero)
+{
+    // Grids are symmetric and planar; this adds one-way edges, long jumps and nodes reachable only
+    // via detours. Weights from the generator are ignored: neighbours yields bare nodes.
+    std::mt19937 rng{2468};
+    for (int trial = 0; trial < 50; ++trial)
+    {
+        constexpr int N = 60;
+        const auto adj = randomWeighted(rng, N, 2, 1);
+        auto nb = [&](int n) { return adj[n] | vw::keys | rg::to<std::vector>(); };
+        auto got = collect(searchWith<TestType>(0, nb));
+        checkAgainst(got, bellmanFord(N, 0, [&](int u) { return adj[u]; }));
+    }
+}
+
+TEST_CASE("search: default and explicit zero heuristic give the same distances", "[graph]")
+{
+    // Large, mostly open grids from random starts: wide tiers with many equally distant nodes.
+    // Yield order within a distance is unspecified, so compare per-node distances, not sequences.
+    std::mt19937 rng{1357};
+    for (int trial = 0; trial < 20; ++trial)
+    {
+        auto g = randomGrid(rng, 40, 30, 0.1);
+        std::uniform_int_distribution<int> cell{0, g.w * g.h - 1};
+        int start = cell(rng);
+        g.cells[start] = '.';
+
+        auto distances = [&](auto&& s)
+        {
+            std::vector<long> out(g.w * g.h, Inf);
+            long prev = 0;
+            for (auto [d, n] : s)
+            {
+                CHECK(out[n] == Inf); // once each
+                CHECK(d >= prev);     // zero is consistent, so distances never decrease
+                out[n] = d;
+                prev = d;
+            }
+            return out;
+        };
+        const auto viaDefault = distances(searchWith<DefaultHeuristic>(start, g.neighbours()));
+        const auto viaExplicit = distances(searchWith<ExplicitZero>(start, g.neighbours()));
+        CHECK(viaDefault == viaExplicit);
+        CHECK(viaDefault == gridReference(g, start));
     }
 }
 
@@ -377,24 +456,24 @@ TEST_CASE("search: A* expands fewer nodes than Dijkstra on an open grid", "[grap
 
 // ---- Laziness / resumption -------------------------------------------------------------------
 
-TEST_CASE("search: piping an lvalue resumes the same search", "[graph]")
+TEMPLATE_TEST_CASE("search: piping an lvalue resumes the same search", "[graph]", DefaultHeuristic, ExplicitZero)
 {
     auto nb = [](int n) { return std::vector<int>{n + 1}; };
-    auto s = search(0, nb);
+    auto s = searchWith<TestType>(0, nb);
     auto first = collect(s | vw::take(2));
     auto second = collect(s | vw::take(2));
     // second take continues; exact boundary depends on take's increment, so compare against one long run
-    auto whole = collect(search(0, nb) | vw::take(5));
+    auto whole = collect(searchWith<TestType>(0, nb) | vw::take(5));
     REQUIRE(first == std::vector<std::pair<long, int>>{whole[0], whole[1]});
     REQUIRE(second.size() == 2);
     CHECK(second[0].second > first[1].second);
     CHECK(rg::is_sorted(second));
 }
 
-TEST_CASE("search: neighbours is called lazily", "[graph]")
+TEMPLATE_TEST_CASE("search: neighbours is called lazily", "[graph]", DefaultHeuristic, ExplicitZero)
 {
     int calls = 0;
-    auto s = search(0,
+    auto s = searchWith<TestType>(0,
                     [&calls](int n)
                     {
                         ++calls;
@@ -410,37 +489,37 @@ TEST_CASE("search: neighbours is called lazily", "[graph]")
 
 // ---- Callable / ownership edge cases ---------------------------------------------------------
 
-TEST_CASE("search: mutable and move-only neighbour callables", "[graph]")
+TEMPLATE_TEST_CASE("search: mutable and move-only neighbour callables", "[graph]", DefaultHeuristic, ExplicitZero)
 {
     auto mutableNb = [count = 0](int n) mutable
     {
         ++count;
         return std::vector<int>{n + count};
     };
-    auto got = collect(search(0, mutableNb) | vw::take(3));
+    auto got = collect(searchWith<TestType>(0, mutableNb) | vw::take(3));
     REQUIRE(got.size() == 3);
 
     auto moveOnly = [p = std::make_unique<int>(2)](int n) { return std::vector<int>{n + *p}; };
-    auto got2 = collect(search(0, std::move(moveOnly)) | vw::take(3));
+    auto got2 = collect(searchWith<TestType>(0, std::move(moveOnly)) | vw::take(3));
     REQUIRE(got2 == std::vector<std::pair<long, int>>{{0, 0}, {1, 2}, {2, 4}});
 }
 
-TEST_CASE("search: range can be moved and move-assigned before iteration", "[graph]")
+TEMPLATE_TEST_CASE("search: range can be moved and move-assigned before iteration", "[graph]", DefaultHeuristic, ExplicitZero)
 {
     auto nb = [w = 3](int n) { return std::vector<int>{n + w}; };
-    auto a = search(0, nb);
+    auto a = searchWith<TestType>(0, nb);
     auto b = std::move(a);
     REQUIRE(collect(b | vw::take(3)) == std::vector<std::pair<long, int>>{{0, 0}, {1, 3}, {2, 6}});
 
-    auto c = search(0, nb);
-    auto d = search(100, nb);
+    auto c = searchWith<TestType>(0, nb);
+    auto d = searchWith<TestType>(100, nb);
     c = std::move(d);
     REQUIRE(collect(c | vw::take(2)) == std::vector<std::pair<long, int>>{{0, 100}, {1, 103}});
 }
 
 // ---- Customisation ---------------------------------------------------------------------------
 
-TEST_CASE("search: non-integral nodes and custom Map / Dist", "[graph]")
+TEMPLATE_TEST_CASE("search: non-integral nodes and custom Map / Dist", "[graph]", DefaultHeuristic, ExplicitZero)
 {
     using P = std::pair<int, int>;
     auto nb = [](P p)
@@ -457,7 +536,7 @@ TEST_CASE("search: non-integral nodes and custom Map / Dist", "[graph]")
         return out;
     };
 
-    auto s = search<P, int, std::map<P, int>>(P{0, 0}, nb);
+    auto s = searchWith<TestType, P, int, std::map<P, int>>(P{0, 0}, nb);
     STATIC_CHECK(std::same_as<std::remove_cvref_t<std::tuple_element_t<0, rg::range_reference_t<decltype(s)>>>, int>);
     int count = 0;
     for (auto [d, p] : s)
@@ -468,7 +547,7 @@ TEST_CASE("search: non-integral nodes and custom Map / Dist", "[graph]")
     CHECK(count == 16);
 }
 
-TEST_CASE("search: string nodes", "[graph]")
+TEMPLATE_TEST_CASE("search: string nodes", "[graph]", DefaultHeuristic, ExplicitZero)
 {
     // Word-ladder-ish: append 'a' or 'b' up to length 3
     auto nb = [](const std::string& s)
@@ -482,7 +561,7 @@ TEST_CASE("search: string nodes", "[graph]")
         return out;
     };
     int count = 0;
-    for (auto [d, s] : search(std::string{}, nb))
+    for (auto [d, s] : searchWith<TestType>(std::string{}, nb))
     {
         CHECK(d == static_cast<long>(s.size()));
         ++count;

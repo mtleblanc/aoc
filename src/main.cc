@@ -14,8 +14,8 @@ template <size_t Y, size_t D> void printSolution(bool useSample, bool includeSlo
         if (!includeSlow)
         {
             // NOLINTBEGIN
-            std::cout << Y << " Day " << std::setfill('0') << std::setw(2) << D
-                      << " part 1: " << std::setfill(' ') << std::setw(18) << "SKIP" << "\t"
+            std::cout << Y << " Day " << std::setfill('0') << std::setw(2) << D << " part 1: " << std::setfill(' ')
+                      << std::setw(18) << "SKIP" << "\t"
                       << " part 2: " << std::setfill(' ') << std::setw(18) << "SKIP" << "\t"
                       << " (slow)\n";
             // NOLINTEND
@@ -24,8 +24,7 @@ template <size_t Y, size_t D> void printSolution(bool useSample, bool includeSlo
     }
 
     std::ostringstream oss{};
-    oss << "inputs/" << Y << "/" << (useSample ? "sample" : "input") << std::setfill('0')
-        << std::setw(2) << D;
+    oss << "inputs/" << Y << "/" << (useSample ? "sample" : "input") << std::setfill('0') << std::setw(2) << D;
     std::ifstream ifs{oss.str()};
 
     auto start = std::chrono::high_resolution_clock::now();
@@ -34,10 +33,10 @@ template <size_t Y, size_t D> void printSolution(bool useSample, bool includeSlo
     auto duration = std::chrono::duration_cast<std::chrono::microseconds>(end - start);
 
     // NOLINTBEGIN
-    std::cout << Y << " Day " << std::setfill('0') << std::setw(2) << D
-              << " part 1: " << std::setfill(' ') << std::setw(18) << solution.part1 << "\t"
-              << " part 2: " << std::setfill(' ') << std::setw(18) << solution.part2 << "\t" << " ("
-              << duration.count() << " μs)\n";
+    std::cout << Y << " Day " << std::setfill('0') << std::setw(2) << D << " part 1: " << std::setfill(' ')
+              << std::setw(18) << solution.part1 << "\t"
+              << " part 2: " << std::setfill(' ') << std::setw(18) << solution.part2 << "\t" << " (" << duration.count()
+              << " μs)\n";
     // NOLINTEND
 }
 
@@ -56,7 +55,7 @@ template <size_t Y> struct YearPrinter
 
 int main(int argc, char* argv[])
 {
-    constexpr auto Y = 2024;
+    constexpr auto Y = 2026;
     constexpr auto DAYS = 25;
 
     bool includeSlow = false;
