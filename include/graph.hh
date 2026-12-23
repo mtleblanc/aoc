@@ -42,23 +42,23 @@ template <typename Node, std::integral Dist> struct HeapFrontier
     constexpr static auto proj = [](const auto& pair) { return pair.first; };
 
     std::vector<std::pair<Dist, Node>> frontier;
-    Dist headDistance{};
+    Dist cachedDistance{};
 
     explicit HeapFrontier(std::pair<Dist, Node> p) : frontier{std::move(p)} {}
-    [[nodiscard]] const auto& head() const
+    [[nodiscard]] auto head() const
     {
-        return frontier.front();
+        return std::make_pair(cachedDistance, std::ref(frontier.front().second));
     }
 
     [[nodiscard]] auto popHead()
     {
         std::ranges::pop_heap(frontier, std::greater{}, proj);
-        auto ret = std::move(frontier.back());
+        auto ret = std::make_pair(cachedDistance, std::move(frontier.back().second));
         frontier.pop_back();
         return ret;
     }
 
-    auto push(const Node& node, Dist dist)
+    auto push(Dist dist, const Node& node)
     {
         frontier.emplace_back(dist, node);
         std::ranges::push_heap(frontier, std::greater{}, proj);
@@ -68,9 +68,9 @@ template <typename Node, std::integral Dist> struct HeapFrontier
     {
         while (!frontier.empty())
         {
-            const auto& [f, next] = head();
-            headDistance = g(next);
-            if (f == headDistance + h(next))
+            const auto& [f, next] = frontier.front();
+            cachedDistance = g(next);
+            if (f == cachedDistance + h(next))
             {
                 return;
             }
@@ -88,25 +88,22 @@ template <typename Node, std::integral Dist> struct BfsTieredFrontier
 {
     std::vector<Node> frontier;
     std::vector<Node> nextFrontier;
-    Dist headDistance{};
-    explicit BfsTieredFrontier(std::pair<Dist, Node> start)
-        : frontier{std::move(start.second)}, headDistance{start.first}
-    {
-    }
+    Dist depth{};
+    explicit BfsTieredFrontier(std::pair<Dist, Node> start) : frontier{std::move(start.second)}, depth{start.first} {}
 
     [[nodiscard]] auto head() const
     {
-        return std::make_pair(headDistance, std::ref(frontier.back()));
+        return std::make_pair(depth, std::ref(frontier.back()));
     }
 
     [[nodiscard]] auto popHead()
     {
-        auto ret = std::make_pair(headDistance, std::move(frontier.back()));
+        auto ret = std::make_pair(depth, std::move(frontier.back()));
         frontier.pop_back();
         return ret;
     }
 
-    auto push(const Node& node, Dist /*unused*/)
+    auto push(Dist /*unused*/, const Node& node)
     {
         nextFrontier.push_back(node);
     }
@@ -118,7 +115,7 @@ template <typename Node, std::integral Dist> struct BfsTieredFrontier
             return;
         }
         std::swap(frontier, nextFrontier);
-        ++headDistance;
+        ++depth;
     }
 
     [[nodiscard]] auto empty() const
@@ -149,7 +146,6 @@ template <typename Node, std::integral Dist, typename Map, typename NeighbourF, 
     MoveableBox<HeuristicF> h;
 
     std::conditional_t<usesBfs, BfsTieredFrontier<Node, Dist>, HeapFrontier<Node, Dist>> frontier;
-    Dist headDistance{};
 
     SearchRange() = default;
     SearchRange(Node start, NeighbourF neighbours, HeuristicF h)
@@ -169,15 +165,6 @@ template <typename Node, std::integral Dist, typename Map, typename NeighbourF, 
 
         // All these helpers could be const since all mutation is behind the range pointer, but mutating functions are
         // intentionally left non-const for type checking
-        [[nodiscard]] const auto& headDistance() const
-        {
-            return range->frontier.headDistance;
-        }
-
-        [[nodiscard]] auto& headDistance()
-        {
-            return range->frontier.headDistance;
-        }
 
         [[nodiscard]] auto h(const Node& node) const
         {
@@ -204,9 +191,9 @@ template <typename Node, std::integral Dist, typename Map, typename NeighbourF, 
             return range->frontier.popHead();
         }
 
-        auto push(const Node& node, Dist dist)
+        auto push(Dist dist, const Node& node)
         {
-            range->frontier.push(node, dist);
+            range->frontier.push(dist, node);
         }
 
         auto advanceHead()
@@ -229,7 +216,7 @@ template <typename Node, std::integral Dist, typename Map, typename NeighbourF, 
                 return;
             }
             nextDist = dist;
-            push(node, dist + h(node));
+            push(dist + h(node), node);
         }
 
         static auto decompose(auto&& edge) -> decltype(auto)
@@ -255,11 +242,11 @@ template <typename Node, std::integral Dist, typename Map, typename NeighbourF, 
 
         auto& operator++()
         {
-            auto [f, current] = popHead();
-            for (auto&& edge : neighbours(current))
+            auto [dist, node] = popHead();
+            for (auto&& edge : neighbours(node))
             {
                 const auto& [next, len] = decompose(edge);
-                relax(next, headDistance() + len);
+                relax(next, dist + len);
             }
             advanceHead();
             return *this;
@@ -272,7 +259,7 @@ template <typename Node, std::integral Dist, typename Map, typename NeighbourF, 
 
         auto operator*() const
         {
-            return std::make_pair(headDistance(), std::ref(head().second));
+            return head();
         }
 
         friend bool operator==(const Iterator& it, std::default_sentinel_t /*unused*/)
