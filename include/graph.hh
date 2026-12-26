@@ -1,6 +1,8 @@
 #pragma once
 
 #include <algorithm>
+#include <cstdint>
+#include <exception>
 #include <flat_map>
 #include <functional>
 #include <iterator>
@@ -9,6 +11,7 @@
 #include <type_traits>
 #include <utility>
 #include <vector>
+
 namespace aoc
 {
 template <typename T> struct MoveableBox : std::optional<T>
@@ -121,6 +124,141 @@ template <typename Node, std::integral Dist> struct BfsTieredFrontier
     [[nodiscard]] auto empty() const
     {
         return frontier.empty();
+    }
+};
+
+template <typename Node, std::integral Dist, size_t initialCapacity> struct OpenAddressHashMap
+{
+    static constexpr uint8_t Present = 0x80U;
+    static constexpr uint8_t Empty = 0x00U;
+    static constexpr uint8_t Tombstone = 0x7FU;
+    std::vector<std::pair<Node, Dist>> data;
+    std::vector<uint8_t> metadata;
+    size_t capacity{};
+    size_t used{};
+    size_t mask{};
+    static constexpr auto LoadFactorNumerator = 1;
+    static constexpr auto LoadFactorDenominator = 2;
+
+    OpenAddressHashMap(std::initializer_list<std::pair<Node, Dist>> seed)
+    {
+        for (auto& p : seed)
+        {
+            insert(std::move(p));
+        }
+    }
+
+    auto grow() -> void
+    {
+        if (capacity == 0)
+        {
+            mask = 0b11;
+            rehash(4);
+        }
+        mask <<= 1;
+        mask |= 1;
+        rehash(capacity * 2);
+    }
+
+    auto rehash(std::size_t size) -> void
+    {
+        auto newData = std::vector<std::pair<Node, Dist>>(size);
+        auto newMetadata = std::vector<uint8_t>(size);
+        std::swap(newData, data);
+        std::swap(newMetadata, metadata);
+        capacity = size;
+        used = 0;
+        for (auto [i, m] : newMetadata | std::ranges::views::enumerate)
+        {
+            if (m & Present)
+            {
+                insert(newData[i]);
+            }
+        }
+    }
+
+    auto ensureSpaceToAdd() -> void
+    {
+        // +1 on RHS covers capacity == 0 case
+        if (capacity * LoadFactorNumerator < used * LoadFactorDenominator + 1)
+        {
+            grow();
+        }
+    }
+
+    auto findSlot(const Node& n, bool stopAtTombstone = false)
+    {
+        auto h = std::hash<Node>{}(n);
+        // NOLINTBEGIN
+        h ^= h >> 33;
+        h *= 0xff51afd7ed558ccd;
+        h ^= h >> 33;
+        h *= 0xc4ceb9fe1a85ec53;
+        h ^= h >> 33;
+        auto slot = (h >> 7) & mask;
+        auto h2 = Present | (h & 0x7F);
+        // NOLINTEND
+        while (true)
+        {
+            if (metadata[slot] == Empty || (metadata[slot] == Tombstone && stopAtTombstone))
+            {
+                return std::make_tuple(slot, h2);
+            }
+            if (metadata[slot] == h2)
+            {
+                if (data[slot].first == n)
+                {
+                    return std::make_tuple(slot, h2);
+                }
+            }
+            ++slot;
+            if (slot == capacity)
+            {
+                slot = 0;
+            }
+        }
+    }
+
+    auto isPresent(size_t slot) -> bool
+    {
+        return metadata[slot] & Present;
+    }
+
+    auto insert(std::pair<Node, Dist> p)
+    {
+        ensureSpaceToAdd();
+        auto [slot, h2] = findSlot(p.first, true);
+        if (!isPresent(slot))
+        {
+            ++used;
+        }
+        data[slot] = std::move(p);
+        metadata[slot] = h2;
+    }
+
+    auto& at(this auto&& self, const Node& n)
+    {
+        auto [slot, h2] = self.findSlot(n);
+        if (!self.isPresent(slot))
+        {
+            throw std::out_of_range{"No such element"};
+        }
+        return self.data[slot].second;
+    }
+
+    // NOLINTNEXTLINE
+    auto try_emplace(Node n, Dist d)
+    {
+        ensureSpaceToAdd();
+        auto [slot, h2] = findSlot(n, true);
+        if (!(isPresent(slot)))
+        {
+            data[slot] = {std::move(n), d};
+            metadata[slot] = h2;
+            ++used;
+            return std::make_tuple(&data[slot], true);
+        }
+        return std::make_tuple(&data[slot], false);
     }
 };
 

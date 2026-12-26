@@ -185,6 +185,25 @@ auto searchWith(Node start, NB nb)
 }
 } // namespace
 
+// OpenAddressing
+
+TEST_CASE("open addressing hash map", "[map]")
+{
+    constexpr auto N = 11;
+    auto m = OpenAddressHashMap<int, int, 10>{};
+    for (int i = 0; i < N; ++i)
+    {
+        auto [it, inserted] = m.try_emplace(i, i + 1);
+        CHECK(inserted);
+    }
+    for (int i = 0; i < N; ++i)
+    {
+        auto [it, inserted] = m.try_emplace(i, i + 2);
+        CHECK(!inserted);
+        CHECK(*it == std::make_pair(i, i + 1));
+    }
+}
+
 // ---- Range / concept properties --------------------------------------------------------------
 
 TEMPLATE_TEST_CASE("search: range concepts", "[graph]", DefaultHeuristic, ExplicitZero)
@@ -229,14 +248,14 @@ TEMPLATE_TEST_CASE("search: start only", "[graph]", DefaultHeuristic, ExplicitZe
 TEMPLATE_TEST_CASE("search: self loops and duplicate edges", "[graph]", DefaultHeuristic, ExplicitZero)
 {
     auto got = collect(searchWith<TestType>(0,
-                              [](int n)
-                              {
-                                  if (n >= 3)
-                                  {
-                                      return std::vector<int>{n};
-                                  }
-                                  return std::vector<int>{n, n + 1, n + 1, n};
-                              }));
+                                            [](int n)
+                                            {
+                                                if (n >= 3)
+                                                {
+                                                    return std::vector<int>{n};
+                                                }
+                                                return std::vector<int>{n, n + 1, n + 1, n};
+                                            }));
     REQUIRE(got == std::vector<std::pair<long, int>>{{0, 0}, {1, 1}, {2, 2}, {3, 3}});
 }
 
@@ -260,7 +279,8 @@ TEMPLATE_TEST_CASE("search: unreachable nodes are not yielded", "[graph]", Defau
     checkAgainst(got, {0, 1, 2, Inf});
 }
 
-TEMPLATE_TEST_CASE("search: unit weights on random grids match reference distances", "[graph]", DefaultHeuristic, ExplicitZero)
+TEMPLATE_TEST_CASE("search: unit weights on random grids match reference distances", "[graph]", DefaultHeuristic,
+                   ExplicitZero)
 {
     std::mt19937 rng{12345};
     for (int trial = 0; trial < 50; ++trial)
@@ -474,11 +494,11 @@ TEMPLATE_TEST_CASE("search: neighbours is called lazily", "[graph]", DefaultHeur
 {
     int calls = 0;
     auto s = searchWith<TestType>(0,
-                    [&calls](int n)
-                    {
-                        ++calls;
-                        return std::vector<int>{n + 1};
-                    });
+                                  [&calls](int n)
+                                  {
+                                      ++calls;
+                                      return std::vector<int>{n + 1};
+                                  });
     auto it = s.begin();
     CHECK(calls == 0);
     CHECK((*it).second == 0);
@@ -504,7 +524,8 @@ TEMPLATE_TEST_CASE("search: mutable and move-only neighbour callables", "[graph]
     REQUIRE(got2 == std::vector<std::pair<long, int>>{{0, 0}, {1, 2}, {2, 4}});
 }
 
-TEMPLATE_TEST_CASE("search: range can be moved and move-assigned before iteration", "[graph]", DefaultHeuristic, ExplicitZero)
+TEMPLATE_TEST_CASE("search: range can be moved and move-assigned before iteration", "[graph]", DefaultHeuristic,
+                   ExplicitZero)
 {
     auto nb = [w = 3](int n) { return std::vector<int>{n + w}; };
     auto a = searchWith<TestType>(0, nb);
