@@ -122,7 +122,8 @@ struct AStarSolver
 
         auto start = findAllIndices(maze, Robot) | rg::to<CoordList>();
 
-        auto aStar = search<CoordList, long, OpenAddressHashMap<CoordList, long, 10>>(start, nextCoords, h);
+        constexpr auto EstimatedNodes = 1UZ << 17;
+        auto aStar = search<CoordList, long, OpenAddressHashMap<CoordList, long, EstimatedNodes>>(start, nextCoords, h);
         // auto aStar = search<CoordList, long, DistanceMap>(start, nextCoords, h);
         auto target = rg::find_if(aStar.begin(), aStar.end(), [&](const auto& cs) { return h(cs) == 0; }, proj);
         if (target == aStar.end())

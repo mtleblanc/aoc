@@ -1,7 +1,11 @@
 #pragma once
 
 #include <algorithm>
+#include <bit>
+#include <cassert>
+#include <climits>
 #include <cstdint>
+#include <cstring>
 #include <exception>
 #include <flat_map>
 #include <functional>
@@ -127,7 +131,7 @@ template <typename Node, std::integral Dist> struct BfsTieredFrontier
     }
 };
 
-template <typename Node, std::integral Dist, size_t initialCapacity> struct OpenAddressHashMap
+template <typename Node, std::integral Dist, size_t sizeHint = {}> struct OpenAddressHashMap
 {
     static constexpr uint8_t Present = 0x80U;
     static constexpr uint8_t Empty = 0x00U;
@@ -140,8 +144,25 @@ template <typename Node, std::integral Dist, size_t initialCapacity> struct Open
     static constexpr auto LoadFactorNumerator = 1;
     static constexpr auto LoadFactorDenominator = 2;
 
+    static constexpr auto FastGrowLimit = 1UZ << 12UZ;
+    static constexpr auto FastGrowFactor = 16UZ;
+    static constexpr auto GroupWidth = sizeof(uint64_t);
+
     OpenAddressHashMap(std::initializer_list<std::pair<Node, Dist>> seed)
     {
+        if constexpr (sizeHint > 0)
+        {
+            constexpr auto cap = []()
+            {
+                auto c = GroupWidth;
+                while (c * LoadFactorNumerator < sizeHint * LoadFactorDenominator)
+                {
+                    c *= 2;
+                }
+                return c;
+            }();
+            rehash(cap);
+        }
         for (auto& p : seed)
         {
             insert(std::move(p));
@@ -152,27 +173,38 @@ template <typename Node, std::integral Dist, size_t initialCapacity> struct Open
     {
         if (capacity == 0)
         {
-            mask = 0b11;
-            rehash(4);
+            rehash(GroupWidth);
+            return;
         }
-        mask <<= 1;
-        mask |= 1;
+        if (capacity <= FastGrowLimit)
+        {
+            rehash(capacity * FastGrowFactor);
+            return;
+        }
         rehash(capacity * 2);
     }
 
     auto rehash(std::size_t size) -> void
     {
-        auto newData = std::vector<std::pair<Node, Dist>>(size);
-        auto newMetadata = std::vector<uint8_t>(size);
-        std::swap(newData, data);
-        std::swap(newMetadata, metadata);
+        auto pData = std::vector<std::pair<Node, Dist>>(size);
+        auto pMetadata = std::vector<uint8_t>(size, Empty);
+        std::swap(pData, data);
+        std::swap(pMetadata, metadata);
         capacity = size;
+        mask = capacity - 1;
         used = 0;
-        for (auto [i, m] : newMetadata | std::ranges::views::enumerate)
+        assert(pMetadata.size() % GroupWidth == 0);
+        for (size_t i = 0; i + GroupWidth <= pMetadata.size(); i += GroupWidth)
         {
-            if (m & Present)
+            uint64_t group{};
+            std::memcpy(&group, &pMetadata[i], GroupWidth);
+            constexpr auto PresentMask = 0x8080808080808080UZ;
+            group &= PresentMask;
+            while (group)
             {
-                insert(newData[i]);
+                auto offset = std::countr_zero(group) / CHAR_BIT;
+                uncheckedInsert(pData[i + offset]);
+                group &= group - 1;
             }
         }
     }
@@ -186,7 +218,7 @@ template <typename Node, std::integral Dist, size_t initialCapacity> struct Open
         }
     }
 
-    auto findSlot(const Node& n, bool stopAtTombstone = false)
+    auto hash(const Node& n)
     {
         auto h = std::hash<Node>{}(n);
         // NOLINTBEGIN
@@ -195,28 +227,92 @@ template <typename Node, std::integral Dist, size_t initialCapacity> struct Open
         h ^= h >> 33;
         h *= 0xc4ceb9fe1a85ec53;
         h ^= h >> 33;
-        auto slot = (h >> 7) & mask;
-        auto h2 = Present | (h & 0x7F);
+        return std::make_tuple((h >> 7) & mask, Present | (h & 0x7F));
         // NOLINTEND
-        while (true)
+    }
+
+    // assumes we have capacity and that n is not already present
+    auto uncheckedInsert(std::pair<Node, Dist> p) -> void
+    {
+        auto [slot, h2] = hash(p.first);
+        while (isPresent(slot))
         {
-            if (metadata[slot] == Empty || (metadata[slot] == Tombstone && stopAtTombstone))
-            {
-                return std::make_tuple(slot, h2);
-            }
-            if (metadata[slot] == h2)
-            {
-                if (data[slot].first == n)
-                {
-                    return std::make_tuple(slot, h2);
-                }
-            }
             ++slot;
             if (slot == capacity)
             {
                 slot = 0;
             }
         }
+        ++used;
+        metadata[slot] = h2;
+        data[slot] = std::move(p);
+    }
+
+    static constexpr auto Broadcast1 = 0x0101010101010101UZ;
+    static constexpr auto BroadcastHighBit = Broadcast1 * 0x80UZ;
+    constexpr auto zeroBitfield(uint64_t group)
+    {
+        // looking for 0 bytes - negate, now we're looking for 0xFF
+        group = ~group;
+        auto highBits = group & BroadcastHighBit;
+        group &= ~BroadcastHighBit;
+        // zeroing out the most significant bit, all bytes are now 0x7F and lower.  if we add 1 to 0x7F, it carries
+        // into the high bit.  If we add 1 to any smaller number, no carry
+        group += Broadcast1;
+        // now we have a 1 in the high bit everywhere we had 7F, and we just need to also check that the original
+        // high bit was 1, and mask, which highBits already is
+        group &= highBits;
+        return group;
+    }
+
+    auto findSlot(const Node& n)
+    {
+        auto [slot, h2] = hash(n);
+        uint64_t broadcast = Broadcast1 * (Present | h2);
+        while (true)
+        {
+            if (slot + GroupWidth <= capacity)
+            {
+                uint64_t group{};
+                std::memcpy(&group, &metadata[slot], GroupWidth);
+                auto matchMask = group ^ broadcast;
+                matchMask = zeroBitfield(matchMask);
+                while (matchMask)
+                {
+                    auto offset = std::countr_zero(matchMask) / CHAR_BIT;
+                    if (data[slot + offset].first == n)
+                    {
+                        slot += offset;
+                        goto found;
+                    }
+                    matchMask &= matchMask - 1;
+                }
+                // not handling tombstones yet
+                auto empty = zeroBitfield(group);
+                if (empty != 0)
+                {
+                    slot += std::countr_zero(empty) / CHAR_BIT;
+                    break;
+                }
+                slot += GroupWidth;
+            }
+            else
+            {
+                // not handling wraparound, just check one by one near the end and go back to GroupWidth steps once we
+                // wrap
+                if (!isPresent(slot) || (metadata[slot] == h2 && data[slot].first == n))
+                {
+                    break;
+                }
+                ++slot;
+            }
+            if (slot == capacity)
+            {
+                slot = 0;
+            }
+        }
+    found:
+        return std::make_tuple(slot, h2);
     }
 
     auto isPresent(size_t slot) -> bool
@@ -227,7 +323,7 @@ template <typename Node, std::integral Dist, size_t initialCapacity> struct Open
     auto insert(std::pair<Node, Dist> p)
     {
         ensureSpaceToAdd();
-        auto [slot, h2] = findSlot(p.first, true);
+        auto [slot, h2] = findSlot(p.first);
         if (!isPresent(slot))
         {
             ++used;
@@ -250,7 +346,7 @@ template <typename Node, std::integral Dist, size_t initialCapacity> struct Open
     auto try_emplace(Node n, Dist d)
     {
         ensureSpaceToAdd();
-        auto [slot, h2] = findSlot(n, true);
+        auto [slot, h2] = findSlot(n);
         if (!(isPresent(slot)))
         {
             data[slot] = {std::move(n), d};
