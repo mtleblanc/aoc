@@ -1,6 +1,5 @@
 #pragma once
 
-#include "util.hh"
 #include <algorithm>
 #include <array>
 #include <bit>
@@ -63,7 +62,7 @@ template <typename T, size_t N> struct InPlaceVector
 
     constexpr auto operator==(const InPlaceVector<T, N>& o) const
     {
-        return rg::equal(*this, o);
+        return std::ranges::equal(*this, o);
     }
 };
 

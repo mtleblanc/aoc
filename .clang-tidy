@@ -1,5 +1,10 @@
 ---
 # clang-tidy configuration for learning C++
+# The -cppcoreguidelines-* entries at the end of Checks disable aliases of checks that are
+# already enabled under another name; otherwise one warning is reported twice and
+# NOLINT(<one name>) doesn't silence it. cppcoreguidelines-non-private-member-variables-in-classes
+# and cppcoreguidelines-c-copy-assignment-signature are kept: their misc-* originals aren't enabled.
+# (Comments can't go inside the Checks block: YAML treats them as part of the string.)
 Checks: >
   clang-diagnostic-*,
   clang-analyzer-*,
@@ -15,7 +20,16 @@ Checks: >
   -readability-identifier-length,
   -readability-implicit-bool-conversion,
   -readability-math-missing-parentheses,
-  -performance-avoid-endl
+  -performance-avoid-endl,
+  -cppcoreguidelines-avoid-c-arrays,
+  -cppcoreguidelines-avoid-magic-numbers,
+  -cppcoreguidelines-explicit-virtual-functions,
+  -cppcoreguidelines-macro-to-enum,
+  -cppcoreguidelines-narrowing-conversions,
+  -cppcoreguidelines-noexcept-destructor,
+  -cppcoreguidelines-noexcept-move-operations,
+  -cppcoreguidelines-noexcept-swap,
+  -cppcoreguidelines-use-default-member-init
 
 WarningsAsErrors: ''
 HeaderFilterRegex: ''
@@ -36,3 +50,8 @@ CheckOptions:
     value: CamelCase
   - key: readability-identifier-naming.StructCase
     value: CamelCase
+  # Iterators are often raw pointers (std::array, etc.) but that's an implementation
+  # detail; don't demand `auto*` for them. Matches the spelled alias, so deduced
+  # iterator types (e.g. ranges::copy(...).out) still warn -- use a structured binding.
+  - key: readability-qualified-auto.AllowedTypes
+    value: '::iterator$;::const_iterator$'
