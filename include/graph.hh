@@ -238,10 +238,15 @@ template <typename Node, std::integral Dist, size_t sizeHint = {}> struct OpenAd
 
         auto nextGroup()
         {
-            index += step;
-            if (index >= metadata->size())
+            if (index < step)
             {
-                index -= metadata->size();
+                index += metadata->size();
+            }
+            index -= step;
+            step += GroupWidth;
+            if (step >= metadata->size())
+            {
+                step -= metadata->size();
             }
             readGroup();
         }
@@ -258,7 +263,7 @@ template <typename Node, std::integral Dist, size_t sizeHint = {}> struct OpenAd
 
         auto operator++(int) -> void
         {
-            (*this)++;
+            ++(*this);
         }
 
         friend bool operator==(const GroupIterator& lhs, std::default_sentinel_t /*unused*/)
@@ -354,17 +359,11 @@ template <typename Node, std::integral Dist, size_t sizeHint = {}> struct OpenAd
     auto uncheckedInsert(std::pair<Node, Dist> p) -> void
     {
         auto [slot, h2] = hash(p.first);
-        while (isPresent(slot))
-        {
-            ++slot;
-            if (slot == capacity)
-            {
-                slot = 0;
-            }
-        }
+        auto it = GroupIterator(metadata, slot, Empty);
+
         ++used;
-        metadata[slot] = h2;
-        data[slot] = std::move(p);
+        metadata[*it] = h2;
+        data[*it] = std::move(p);
     }
 
     constexpr auto zeroBitfield(uint64_t group)
@@ -385,7 +384,7 @@ template <typename Node, std::integral Dist, size_t sizeHint = {}> struct OpenAd
     auto findSlot(const Node& n)
     {
         auto [slot, h2] = hash(n);
-        auto it = GroupIterator(metadata, slot, Present | h2);
+        auto it = GroupIterator(metadata, slot, h2);
         while (it != std::default_sentinel)
         {
             if (data[*it].first == n)
