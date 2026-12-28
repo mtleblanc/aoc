@@ -6,7 +6,7 @@
 #include <cstdint>
 #include <cstring>
 #include <iterator>
-#include <ranges>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -14,146 +14,223 @@ namespace aoc
 {
 using std::size_t;
 
+namespace _detail
+{
+using Metadata = uint8_t;
+using Group = uint64_t;
+using Bitmask = uint64_t;
+
+static constexpr auto GroupWidth = sizeof(Group) / sizeof(Metadata);
+
+static constexpr Metadata Present = 0x80U;
+static constexpr Metadata Empty = 0x00U;
+static constexpr Metadata Tombstone = 0x7FU;
+
+static constexpr auto Broadcast1 = 0x0101010101010101UZ;
+static constexpr auto BroadcastHighBit = Broadcast1 * 0x80UZ;
+
+template <typename T> struct Capacity
+{
+    T capacity;
+
+    // Intended for cases where at most one adjustment is needed, so faster than %
+    [[nodiscard]] T wrap(T val) const
+    {
+        while (val > capacity)
+        {
+            val -= capacity;
+        }
+        if constexpr (std::is_signed_v<T>)
+        {
+            while (val < 0)
+            {
+                val += capacity;
+            }
+        }
+        return val;
+    }
+
+    [[nodiscard]] T wrapSub(T lhs, T rhs) const
+    {
+        if constexpr (std::is_signed_v<T>)
+        {
+            return wrap(lhs - rhs);
+        }
+        while (rhs > lhs)
+        {
+            lhs += capacity;
+        }
+        return wrap(lhs - rhs);
+    }
+};
+
+struct GroupIterator
+{
+    using iterator_concept = std::input_iterator_tag;
+    using difference_type = std::ptrdiff_t;
+    using value_type = std::size_t;
+
+    std::vector<Metadata> const* metadata{};
+    Capacity<size_t> capacity;
+    size_t index{};
+    size_t step = GroupWidth;
+    Group group{};
+    Bitmask empty{};
+    // Broadcast (~Target), so group ^ mask has 0xFF for bytes that were == target
+
+    GroupIterator(std::vector<Metadata>* metadata, size_t index)
+        : metadata{metadata}, capacity{metadata->size()}, index{index}
+    {
+        readGroup();
+    }
+
+    auto readEmpty() -> void
+    {
+        empty = (group - Broadcast1) & ~group & BroadcastHighBit;
+    }
+
+    [[nodiscard]] auto emptySlot() const
+    {
+        return capacity.wrap(index + std::countr_zero(empty) / CHAR_BIT);
+    }
+
+    [[nodiscard]] auto slot(size_t offset) const
+    {
+
+        return capacity.wrap(index + offset);
+    }
+
+    [[nodiscard]] auto operator*() const
+    {
+        return group;
+    }
+
+    auto readGroup() -> void
+    {
+        auto bytes = std::array<Metadata, GroupWidth>{};
+        auto rem = metadata->size() - index;
+        if (rem >= GroupWidth) [[likely]]
+        {
+            std::memcpy(&group, &(*metadata)[index], sizeof(group));
+            return;
+        }
+        // NOLINTNEXTLINE(readability-qualified-auto)
+        auto out = std::ranges::copy(std::span(*metadata).subspan(index), bytes.begin()).out;
+        std::ranges::copy_n(metadata->begin(), static_cast<long>(GroupWidth - rem), out);
+        group = std::bit_cast<Group>(bytes);
+    }
+
+    auto& operator++()
+    {
+        readEmpty();
+        if (empty)
+        {
+            return *this;
+        }
+        index = capacity.wrapSub(index, step);
+        step = capacity.wrap(step + GroupWidth);
+        readGroup();
+        return *this;
+    }
+
+    auto operator++(int) -> void
+    {
+        ++(*this);
+    }
+
+    friend bool operator==(const GroupIterator& lhs, std::default_sentinel_t /*unused*/)
+    {
+        return lhs.empty;
+    }
+};
+
+constexpr auto zeroPositionsFor(Group packed)
+{
+    auto highBits = packed & BroadcastHighBit;
+    packed &= ~BroadcastHighBit;
+    packed += Broadcast1;
+    packed &= highBits;
+    return packed;
+}
+
+struct BitmaskIterator
+{
+    using iterator_concept = std::input_iterator_tag;
+    using difference_type = std::ptrdiff_t;
+    using value_type = std::size_t;
+
+    GroupIterator gIt;
+    Bitmask targetPositions{};
+    Group mask{};
+
+    BitmaskIterator(std::vector<Metadata>* metadata, size_t index, Metadata target)
+        : gIt{metadata, index}, mask{~(Broadcast1 * target)}
+    {
+        init();
+    }
+    BitmaskIterator(std::vector<Metadata>& metadata, size_t index, Metadata target)
+        : gIt{&metadata, index}, mask{~(Broadcast1 * target)}
+    {
+        init();
+    }
+
+    auto advanceUntilValid() -> void
+    {
+        while (!targetPositions && ++gIt != std::default_sentinel)
+        {
+            targetPositions = zeroPositionsFor(*gIt ^ mask);
+        }
+    }
+
+    auto init() -> void
+    {
+        targetPositions = zeroPositionsFor(*gIt ^ mask);
+        advanceUntilValid();
+    }
+
+    [[nodiscard]] auto operator*() const
+    {
+        return gIt.slot(std::countr_zero(targetPositions) / CHAR_BIT);
+    }
+
+    auto& operator++()
+    {
+        targetPositions &= (targetPositions - 1);
+        advanceUntilValid();
+        return *this;
+    }
+
+    auto operator++(int) -> void
+    {
+        ++(*this);
+    }
+
+    friend bool operator==(const BitmaskIterator& lhs, std::default_sentinel_t /*unused*/)
+    {
+        return !lhs.targetPositions;
+    }
+};
+} // namespace _detail
+
 template <typename Node, std::integral Dist, size_t sizeHint = {}> struct OpenAddressHashMap
 {
-    using Metadata = uint8_t;
-    using Group = uint64_t;
-
-    static constexpr auto GroupWidth = sizeof(Group) / sizeof(Metadata);
-
-    static constexpr uint8_t Present = 0x80U;
-    static constexpr uint8_t Empty = 0x00U;
-    static constexpr uint8_t Tombstone = 0x7FU;
 
     static constexpr auto LoadFactorNumerator = 1;
     static constexpr auto LoadFactorDenominator = 2;
     static constexpr auto FastGrowLimit = 1UZ << 12UZ;
     static constexpr auto FastGrowFactor = 16UZ;
 
+    static constexpr auto GroupWidth = _detail::GroupWidth;
+    static constexpr auto Empty = _detail::Empty;
+    static constexpr auto Present = _detail::Present;
+    using Metadata = _detail::Metadata;
+    using Group = _detail::Group;
+
     std::vector<std::pair<Node, Dist>> data;
-    std::vector<uint8_t> metadata;
+    std::vector<Metadata> metadata;
     size_t capacity{};
     size_t used{};
     size_t mask{};
-
-    static constexpr auto Broadcast1 = 0x0101010101010101UZ;
-    static constexpr auto BroadcastHighBit = Broadcast1 * 0x80UZ;
-    struct GroupIterator
-    {
-        using iterator_concept = std::input_iterator_tag;
-        using difference_type = std::ptrdiff_t;
-        using value_type = std::size_t;
-        std::vector<uint8_t> const* metadata{};
-        size_t index{};
-        size_t step = GroupWidth;
-        // Broadcast (~Target), so group ^ mask has 0xFF for bytes that were == target
-        Group mask{};
-        Group group{};
-        Group targetPositions{};
-
-        GroupIterator(std::vector<Metadata>* metadata, size_t index, Metadata target)
-            : metadata{metadata}, index{index}, mask{~(Broadcast1 * target)}
-        {
-            setup();
-        }
-        GroupIterator(std::vector<Metadata>& metadata, size_t index, Metadata target)
-            : metadata{&metadata}, index{index}, mask{~(Broadcast1 * target)}
-        {
-            setup();
-        }
-
-        auto setup()
-        {
-
-            readGroup();
-            while (!targetPositions && !emptyPositions())
-            {
-                nextGroup();
-            }
-        }
-
-        [[nodiscard]] auto operator*() const
-        {
-            auto slot = index + (std::countr_zero(targetPositions) / CHAR_BIT);
-            if (slot >= metadata->size())
-            {
-                slot -= metadata->size();
-            }
-            return slot;
-        }
-
-        static constexpr auto zeroPositionsFor(Group packed)
-        {
-            auto highBits = packed & BroadcastHighBit;
-            packed &= ~BroadcastHighBit;
-            packed += Broadcast1;
-            packed &= highBits;
-            return packed;
-        }
-
-        [[nodiscard]] auto emptyPositions() const
-        {
-            return (group - Broadcast1) & ~group & BroadcastHighBit;
-        }
-
-        [[nodiscard]] auto emptySlot() const
-        {
-            auto slot = index + std::countr_zero(emptyPositions()) / CHAR_BIT;
-            if (slot >= metadata->size())
-            {
-                slot -= metadata->size();
-            }
-            return slot;
-        }
-
-        auto readGroup() -> void
-        {
-            auto bytes = std::array<uint8_t, GroupWidth>{};
-            // NOLINTNEXTLINE(readability-qualified-auto)
-            auto out =
-                std::ranges::copy(std::span(*metadata).subspan(index) | std::views::take(GroupWidth), bytes.begin())
-                    .out;
-            auto rem = std::distance(out, bytes.end());
-            std::ranges::copy_n(metadata->begin(), rem, out);
-            group = std::bit_cast<Group>(bytes);
-            targetPositions = zeroPositionsFor(group ^ mask);
-        }
-
-        auto nextGroup()
-        {
-            if (index < step)
-            {
-                index += metadata->size();
-            }
-            index -= step;
-            step += GroupWidth;
-            if (step >= metadata->size())
-            {
-                step -= metadata->size();
-            }
-            readGroup();
-        }
-
-        auto& operator++()
-        {
-            targetPositions &= (targetPositions - 1);
-            while (!targetPositions && !emptyPositions())
-            {
-                nextGroup();
-            }
-            return *this;
-        }
-
-        auto operator++(int) -> void
-        {
-            ++(*this);
-        }
-
-        friend bool operator==(const GroupIterator& lhs, std::default_sentinel_t /*unused*/)
-        {
-            return !lhs.targetPositions;
-        }
-    };
 
     OpenAddressHashMap(std::initializer_list<std::pair<Node, Dist>> seed)
     {
@@ -194,7 +271,7 @@ template <typename Node, std::integral Dist, size_t sizeHint = {}> struct OpenAd
     auto rehash(std::size_t size) -> void
     {
         auto pData = std::vector<std::pair<Node, Dist>>(size);
-        auto pMetadata = std::vector<uint8_t>(size, Empty);
+        auto pMetadata = std::vector<Metadata>(size, Empty);
         std::swap(pData, data);
         std::swap(pMetadata, metadata);
         capacity = size;
@@ -203,7 +280,7 @@ template <typename Node, std::integral Dist, size_t sizeHint = {}> struct OpenAd
         assert(pMetadata.size() % GroupWidth == 0);
         for (size_t i = 0; i + GroupWidth <= pMetadata.size(); i += GroupWidth)
         {
-            uint64_t group{};
+            Group group{};
             std::memcpy(&group, &pMetadata[i], GroupWidth);
             constexpr auto PresentMask = 0x8080808080808080UZ;
             group &= PresentMask;
@@ -242,32 +319,22 @@ template <typename Node, std::integral Dist, size_t sizeHint = {}> struct OpenAd
     auto uncheckedInsert(std::pair<Node, Dist> p) -> void
     {
         auto [slot, h2] = hash(p.first);
-        auto it = GroupIterator(metadata, slot, Empty);
+        auto it = _detail::GroupIterator(&metadata, slot);
+        while (it != std::default_sentinel)
+        {
+            ++it;
+        }
+        auto emptySlot = it.emptySlot();
 
         ++used;
-        metadata[*it] = h2;
-        data[*it] = std::move(p);
-    }
-
-    constexpr auto zeroBitfield(uint64_t group)
-    {
-        // looking for 0 bytes - negate, now we're looking for 0xFF
-        group = ~group;
-        auto highBits = group & BroadcastHighBit;
-        group &= ~BroadcastHighBit;
-        // zeroing out the most significant bit, all bytes are now 0x7F and lower.  if we add 1 to 0x7F, it carries
-        // into the high bit.  If we add 1 to any smaller number, no carry
-        group += Broadcast1;
-        // now we have a 1 in the high bit everywhere we had 7F, and we just need to also check that the original
-        // high bit was 1, and mask, which highBits already is
-        group &= highBits;
-        return group;
+        metadata[emptySlot] = h2;
+        data[emptySlot] = std::move(p);
     }
 
     auto findSlot(const Node& n)
     {
         auto [slot, h2] = hash(n);
-        auto it = GroupIterator(metadata, slot, h2);
+        auto it = _detail::BitmaskIterator(metadata, slot, h2);
         while (it != std::default_sentinel)
         {
             if (data[*it].first == n)
@@ -276,7 +343,7 @@ template <typename Node, std::integral Dist, size_t sizeHint = {}> struct OpenAd
             }
             ++it;
         }
-        return std::make_tuple(it.emptySlot(), h2);
+        return std::make_tuple(it.gIt.emptySlot(), h2);
     }
 
     auto isPresent(size_t slot) -> bool
