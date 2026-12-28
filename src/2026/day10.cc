@@ -1,6 +1,7 @@
 #include "aoc.hh"
 #include "graph.hh"
 #include "inplace_vector.hh"
+#include "map.hh"
 #include "util.hh"
 #include <algorithm>
 #include <array>

@@ -185,40 +185,6 @@ auto searchWith(Node start, NB nb)
 }
 } // namespace
 
-// OpenAddressing
-//
-// TEST_CASE("open addressing hash map", "[map]")
-// {
-//     constexpr auto N = 11;
-//     auto m = OpenAddressHashMap<int, int, 10>{};
-//     for (int i = 0; i < N; ++i)
-//     {
-//         auto [it, inserted] = m.try_emplace(i, i + 1);
-//         CHECK(inserted);
-//     }
-//     for (int i = 0; i < N; ++i)
-//     {
-//         auto [it, inserted] = m.try_emplace(i, i + 2);
-//         CHECK(!inserted);
-//         CHECK(*it == std::make_pair(i, i + 1));
-//     }
-// }
-
-TEST_CASE("group iterator", "[map]")
-{
-    auto data = std::vector<uint8_t>{3, 4, 5, 3, 4, 6, 3, 4, 7, 8, 0, 1, 2, 3, 4, 0};
-    auto it = OpenAddressHashMap<int, int>::GroupIterator{data, 0, 3};
-    auto d = std::ranges::to<std::vector>(std::ranges::subrange(it, std::default_sentinel));
-    CHECK(d == std::vector<size_t>{0, 3, 6, 13});
-    it = OpenAddressHashMap<int, int>::GroupIterator{data, 1, 3};
-    d = std::ranges::to<std::vector>(std::ranges::subrange(it, std::default_sentinel));
-    CHECK(d == std::vector<size_t>{3, 6, 13, 0});
-
-    it = OpenAddressHashMap<int, int>::GroupIterator{data, 3, 3};
-    d = std::ranges::to<std::vector>(std::ranges::subrange(it, std::default_sentinel));
-    CHECK(d == std::vector<size_t>{3, 6});
-}
-
 // ---- Range / concept properties --------------------------------------------------------------
 
 TEMPLATE_TEST_CASE("search: range concepts", "[graph]", DefaultHeuristic, ExplicitZero)
