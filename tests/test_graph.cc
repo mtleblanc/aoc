@@ -342,6 +342,68 @@ TEST_CASE("search: weighted random graphs match Bellman-Ford", "[graph]")
     }
 }
 
+// Small-distance frontiers may use a dense structure with a fallback for large distances (currently buckets below
+// 1000, a heap above). These use distances on both sides of that, so entries are split between the two.
+TEST_CASE("search: weighted random graphs with a wide distance range match Bellman-Ford", "[graph]")
+{
+    std::mt19937 rng{4242};
+    bool sawSmall = false;
+    bool sawLarge = false;
+    for (int trial = 0; trial < 50; ++trial)
+    {
+        constexpr int N = 60;
+        auto adj = randomWeighted(rng, N, 3, 400);
+        auto ref = bellmanFord(N, 0, [&](int u) { return adj[u]; });
+        for (auto d : ref)
+        {
+            sawSmall |= d != Inf && d > 0 && d < 1000;
+            sawLarge |= d != Inf && d >= 1000;
+        }
+        auto got = collect(search(0, [&](int n) { return adj[n]; }));
+        checkAgainst(got, ref);
+    }
+    // guard that the test still covers what it is meant to
+    CHECK(sawSmall);
+    CHECK(sawLarge);
+}
+
+TEST_CASE("search: a node first reached at a large distance and then improved to a small one", "[graph]")
+{
+    // Node 2: reached at 5000 (0 -> 2), then improved to 15 (0 -> 1 -> 2): a stale large entry behind a small one.
+    // Node 3: reached at 3005 (via 1), then improved to 2015 (via 2): a stale large entry behind a large one.
+    // Node 4 continues from a large distance.
+    const WGraph adj{{{2, 5000}, {1, 5}}, {{2, 10}, {3, 3000}}, {{3, 2000}}, {{4, 1}}, {}};
+    auto got = collect(search(0, [&](int n) { return adj[n]; }));
+    REQUIRE(got == std::vector<std::pair<long, int>>{{0, 0}, {5, 1}, {15, 2}, {2015, 3}, {2016, 4}});
+}
+
+TEST_CASE("search: A* with large distances", "[graph]")
+{
+    // Line graph with heavy edges; the heuristic is the exact remaining distance, so f is large from the start.
+    static constexpr int N = 30;
+    static constexpr long W = 250;
+    auto nb = [](int n)
+    {
+        std::vector<WEdge> out;
+        if (n + 1 < N)
+        {
+            out.emplace_back(n + 1, W);
+        }
+        if (n + 2 < N)
+        {
+            out.emplace_back(n + 2, 3 * W); // never better than two single steps
+        }
+        return out;
+    };
+    auto h = [](int n) { return (N - 1 - n) * W; };
+    auto got = collect(search(0, nb, h));
+    REQUIRE(got.size() == N);
+    for (auto [d, n] : got)
+    {
+        CHECK(d == n * W);
+    }
+}
+
 TEST_CASE("search: neighbours may return a lazy view of prvalue edges", "[graph]")
 {
     auto nb = [](int n)

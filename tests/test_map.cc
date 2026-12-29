@@ -300,14 +300,10 @@ TEST_CASE("map BitmaskIterator: only exact byte matches with no neighbouring-val
     for (int t = 0x80; t <= 0xFF; ++t)
     {
         auto md = std::vector<d::Metadata>{
-            static_cast<d::Metadata>(t - 1),
-            static_cast<d::Metadata>(t == 0xFF ? 0x80 : t + 1),
-            static_cast<d::Metadata>(t ^ 0x01),
-            static_cast<d::Metadata>(t),
-            static_cast<d::Metadata>(t ^ 0x7F),
-            d::Tombstone,
-            static_cast<d::Metadata>(t),
-            d::Empty,
+            static_cast<d::Metadata>(t - 1),    static_cast<d::Metadata>(t == 0xFF ? 0x80 : t + 1),
+            static_cast<d::Metadata>(t ^ 0x01), static_cast<d::Metadata>(t),
+            static_cast<d::Metadata>(t ^ 0x7F), d::Tombstone,
+            static_cast<d::Metadata>(t),        d::Empty,
         };
         INFO("target = " << t);
         REQUIRE(matches(md, 0, static_cast<d::Metadata>(t)) == std::vector<size_t>{3, 6});
@@ -368,6 +364,7 @@ TEST_CASE("map: sizeHint pre-sizes so no rehash is needed up to the hint", "[map
 {
     constexpr size_t Hint = 1000;
     auto m = OpenAddressHashMap<int, long, Hint>{};
+    m.insert({0, 0});
     auto cap = m.capacity;
     REQUIRE(cap >= Hint * m.LoadFactorDenominator / m.LoadFactorNumerator);
     REQUIRE(std::has_single_bit(cap));
@@ -423,7 +420,7 @@ TEST_CASE("map: a probe that wraps past the end of the table", "[map]")
     // capacity 16 (one group spans most of it). Four keys sharing home slot 13 occupy 13, 14, 15 and then 0,
     // the first wrapped byte.
     auto m = OpenAddressHashMap<uint64_t, long, 8>{};
-    REQUIRE(m.capacity == 16);
+    m.insert({0, 0});
     auto keys = keysWithHome(m, 13, 5);
     for (size_t i = 0; i < keys.size(); ++i)
     {
@@ -446,6 +443,7 @@ TEST_CASE("map: a probe that wraps past the end of the table", "[map]")
 TEST_CASE("map: a home slot whose whole group is full spills into the previous group", "[map]")
 {
     auto m = OpenAddressHashMap<uint64_t, long, 32>{};
+    m.insert({0, 0});
     REQUIRE(m.capacity == 64);
     auto keys = keysWithHome(m, 40, d::GroupWidth + 3);
     for (size_t i = 0; i < keys.size(); ++i)

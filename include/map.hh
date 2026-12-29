@@ -1,12 +1,18 @@
 #pragma once
 
+#include <algorithm>
+#include <array>
+#include <bit>
 #include <cassert>
 #include <climits>
 #include <concepts>
 #include <cstdint>
 #include <cstring>
+#include <functional>
 #include <iterator>
 #include <span>
+#include <stdexcept>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -70,7 +76,7 @@ struct GroupIterator
     using difference_type = std::ptrdiff_t;
     using value_type = std::size_t;
 
-    std::vector<Metadata> const* metadata{};
+    const std::vector<Metadata>* metadata{};
     Capacity<size_t> capacity;
     size_t index{};
     size_t step = GroupWidth;
@@ -78,7 +84,7 @@ struct GroupIterator
     Bitmask empty{};
     // Broadcast (~Target), so group ^ mask has 0xFF for bytes that were == target
 
-    GroupIterator(std::vector<Metadata>* metadata, size_t index)
+    GroupIterator(const std::vector<Metadata>* metadata, size_t index)
         : metadata{metadata}, capacity{metadata->size()}, index{index}
     {
         readGroup();
@@ -163,12 +169,12 @@ struct BitmaskIterator
     Bitmask targetPositions{};
     Group mask{};
 
-    BitmaskIterator(std::vector<Metadata>* metadata, size_t index, Metadata target)
+    BitmaskIterator(const std::vector<Metadata>* metadata, size_t index, Metadata target)
         : gIt{metadata, index}, mask{~(Broadcast1 * target)}
     {
         init();
     }
-    BitmaskIterator(std::vector<Metadata>& metadata, size_t index, Metadata target)
+    BitmaskIterator(const std::vector<Metadata>& metadata, size_t index, Metadata target)
         : gIt{&metadata, index}, mask{~(Broadcast1 * target)}
     {
         init();
@@ -223,6 +229,17 @@ template <typename Node, std::integral Dist, size_t sizeHint = {}> struct OpenAd
     static constexpr auto GroupWidth = _detail::GroupWidth;
     static constexpr auto Empty = _detail::Empty;
     static constexpr auto Present = _detail::Present;
+
+    static constexpr auto InitialWidth = []()
+    {
+        auto c = GroupWidth;
+        while (c * LoadFactorNumerator < sizeHint * LoadFactorDenominator)
+        {
+            c *= 2;
+        }
+        return c;
+    }();
+
     using Metadata = _detail::Metadata;
     using Group = _detail::Group;
 
@@ -234,30 +251,20 @@ template <typename Node, std::integral Dist, size_t sizeHint = {}> struct OpenAd
 
     OpenAddressHashMap(std::initializer_list<std::pair<Node, Dist>> seed)
     {
-        if constexpr (sizeHint > 0)
-        {
-            constexpr auto cap = []()
-            {
-                auto c = GroupWidth;
-                while (c * LoadFactorNumerator < sizeHint * LoadFactorDenominator)
-                {
-                    c *= 2;
-                }
-                return c;
-            }();
-            rehash(cap);
-        }
+        rehash(InitialWidth);
         for (auto& p : seed)
         {
             insert(std::move(p));
         }
     }
 
+    OpenAddressHashMap() = default;
+
     auto grow() -> void
     {
         if (capacity == 0)
         {
-            rehash(GroupWidth);
+            rehash(InitialWidth);
             return;
         }
         if (capacity <= FastGrowLimit)
@@ -287,7 +294,7 @@ template <typename Node, std::integral Dist, size_t sizeHint = {}> struct OpenAd
             while (group)
             {
                 auto offset = std::countr_zero(group) / CHAR_BIT;
-                uncheckedInsert(pData[i + offset]);
+                uncheckedInsert(std::move(pData[i + offset]));
                 group &= group - 1;
             }
         }
@@ -302,7 +309,7 @@ template <typename Node, std::integral Dist, size_t sizeHint = {}> struct OpenAd
         }
     }
 
-    auto hash(const Node& n)
+    [[nodiscard]] auto hash(const Node& n) const
     {
         auto h = std::hash<Node>{}(n);
         // NOLINTBEGIN
@@ -331,7 +338,7 @@ template <typename Node, std::integral Dist, size_t sizeHint = {}> struct OpenAd
         data[emptySlot] = std::move(p);
     }
 
-    auto findSlot(const Node& n)
+    [[nodiscard]] auto findSlot(const Node& n) const
     {
         auto [slot, h2] = hash(n);
         auto it = _detail::BitmaskIterator(metadata, slot, h2);
@@ -346,7 +353,7 @@ template <typename Node, std::integral Dist, size_t sizeHint = {}> struct OpenAd
         return std::make_tuple(it.gIt.emptySlot(), h2);
     }
 
-    auto isPresent(size_t slot) -> bool
+    [[nodiscard]] auto isPresent(size_t slot) const -> bool
     {
         return metadata[slot] & Present;
     }
@@ -378,13 +385,13 @@ template <typename Node, std::integral Dist, size_t sizeHint = {}> struct OpenAd
     }
 
     // NOLINTNEXTLINE
-    auto try_emplace(Node n, Dist d)
+    auto try_emplace(const Node& n, Dist d)
     {
         ensureSpaceToAdd();
         auto [slot, h2] = findSlot(n);
         if (!(isPresent(slot)))
         {
-            data[slot] = {std::move(n), d};
+            data[slot] = {n, d};
             metadata[slot] = h2;
             ++used;
             return std::make_tuple(&data[slot], true);

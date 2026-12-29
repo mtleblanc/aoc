@@ -85,7 +85,7 @@ template <typename Node, std::integral Dist, Dist MaxBuckets> struct BucketFront
     size_t bucketed{};
     explicit BucketFrontier(std::pair<Dist, Node> start) : pivot{start.first}
     {
-        push(start.first, std::move(start.second));
+        push(start.first, start.second);
     }
 
     [[nodiscard]] auto& head() const
@@ -117,7 +117,7 @@ template <typename Node, std::integral Dist, Dist MaxBuckets> struct BucketFront
         return ret;
     }
 
-    auto push(Dist dist, Node node)
+    auto push(Dist dist, const Node& node)
     {
         if (dist >= MaxBuckets)
         {
@@ -132,7 +132,7 @@ template <typename Node, std::integral Dist, Dist MaxBuckets> struct BucketFront
         {
             buckets.resize(dist + 1);
         }
-        buckets[dist].push_back(std::move(node));
+        buckets[dist].push_back(node);
         if (bucketed == 0 || dist < pivot)
         {
             pivot = dist;
@@ -174,9 +174,9 @@ template <typename Node, std::integral Dist> struct BfsTieredFrontier
         }
     }
 
-    auto push(Node node)
+    auto push(const Node& node)
     {
-        nextFrontier.push_back(std::move(node));
+        nextFrontier.push_back(node);
     }
 
     [[nodiscard]] auto empty() const
@@ -256,15 +256,15 @@ template <typename Node, std::integral Dist, typename Map, typename NeighbourF, 
             return range->frontier.popHead();
         }
 
-        auto push(Dist dist, Node node) requires (!isBfs)
+        auto push(Dist dist, const Node& node) requires (!isBfs)
         {
             auto f = dist + h(node);
-            range->frontier.push(f, std::make_pair(dist, std::move(node)));
+            range->frontier.push(f, std::make_pair(dist, node));
         }
 
-        auto push(Dist /* unused */, Node node) requires isBfs
+        auto push(Dist /* unused */, const Node& node) requires isBfs
         {
-            range->frontier.push(std::move(node));
+            range->frontier.push(node);
         }
 
         [[nodiscard]] auto empty() const
@@ -272,7 +272,7 @@ template <typename Node, std::integral Dist, typename Map, typename NeighbourF, 
             return range->frontier.empty();
         }
 
-        auto relax(Node node, Dist dist)
+        auto relax(const Node& node, Dist dist)
         {
             auto [it, inserted] = range->g.try_emplace(node, dist);
             auto& gNode = it->second;
@@ -281,7 +281,7 @@ template <typename Node, std::integral Dist, typename Map, typename NeighbourF, 
                 return;
             }
             gNode = dist;
-            push(dist, std::move(node));
+            push(dist, node);
         }
 
         static auto decompose(auto&& edge) -> decltype(auto)
