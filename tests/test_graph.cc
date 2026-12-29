@@ -10,7 +10,6 @@
 #include <memory>
 #include <random>
 #include <string>
-#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -212,10 +211,13 @@ TEMPLATE_TEST_CASE("search: dereference does not expose a mutable node", "[graph
 {
     auto s = searchWith<TestType>(0, [](int n) { return std::vector<int>{n + 1}; });
     using Ref = rg::range_reference_t<decltype(s)>;
-    using NodeRef = std::tuple_element_t<1, Ref>;
+    // Go through std::get rather than tuple_element so this works whether the reference type is a proxy prvalue
+    // (pair<long, const Node&>) or a real reference (const pair<long, Node>&). Catches pair<long, Node&>.
+    using NodeRef = decltype(std::get<1>(std::declval<Ref>()));
+    using DistRef = decltype(std::get<0>(std::declval<Ref>()));
     // Runtime CHECK rather than STATIC_CHECK so a failure is reported, not a build break.
     CHECK(std::is_const_v<std::remove_reference_t<NodeRef>>);
-    CHECK(std::same_as<std::remove_cvref_t<std::tuple_element_t<0, Ref>>, long>);
+    CHECK(std::same_as<std::remove_cvref_t<DistRef>, long>);
 }
 
 // ---- Basic behaviour -------------------------------------------------------------------------
@@ -539,7 +541,9 @@ TEMPLATE_TEST_CASE("search: non-integral nodes and custom Map / Dist", "[graph]"
     };
 
     auto s = searchWith<TestType, P, int, std::map<P, int>>(P{0, 0}, nb);
-    STATIC_CHECK(std::same_as<std::remove_cvref_t<std::tuple_element_t<0, rg::range_reference_t<decltype(s)>>>, int>);
+    STATIC_CHECK(
+        std::same_as<std::remove_cvref_t<decltype(std::get<0>(std::declval<rg::range_reference_t<decltype(s)>>()))>,
+                     int>);
     int count = 0;
     for (auto [d, p] : s)
     {

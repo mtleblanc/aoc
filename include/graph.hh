@@ -45,7 +45,6 @@ template <typename Node, std::integral Dist> struct HeapFrontier
     constexpr static auto proj = [](const auto& pair) { return pair.first; };
 
     std::vector<std::pair<Dist, Node>> frontier;
-    Dist cachedDistance{};
 
     HeapFrontier() = default;
     explicit HeapFrontier(std::initializer_list<std::pair<Dist, Node>> init)
@@ -53,15 +52,15 @@ template <typename Node, std::integral Dist> struct HeapFrontier
         frontier.assign_range(init);
         std::ranges::make_heap(frontier, std::greater{}, proj);
     }
-    [[nodiscard]] auto head() const
+    [[nodiscard]] auto& head() const
     {
-        return std::make_pair(cachedDistance, std::ref(frontier.front().second));
+        return frontier.front().second;
     }
 
     [[nodiscard]] auto popHead()
     {
         std::ranges::pop_heap(frontier, std::greater{}, proj);
-        auto ret = std::make_pair(cachedDistance, std::move(frontier.back().second));
+        auto ret = std::move(frontier.back().second);
         frontier.pop_back();
         return ret;
     }
@@ -70,20 +69,6 @@ template <typename Node, std::integral Dist> struct HeapFrontier
     {
         frontier.emplace_back(dist, node);
         std::ranges::push_heap(frontier, std::greater{}, proj);
-    }
-
-    auto advanceHead(const auto& g, const auto& h)
-    {
-        while (!frontier.empty())
-        {
-            const auto& [f, next] = frontier.front();
-            cachedDistance = g(next);
-            if (f == cachedDistance + h(next))
-            {
-                return;
-            }
-            std::ignore = popHead();
-        }
     }
 
     [[nodiscard]] auto empty() const
@@ -97,36 +82,39 @@ template <typename Node, std::integral Dist, Dist MaxBuckets> struct BucketFront
     std::vector<std::vector<Node>> buckets;
     HeapFrontier<Node, Dist> heap;
     Dist pivot{};
-    Dist cachedDistance{};
-    // TODO: cachedDistance should be g (start)
+    size_t bucketed{};
     explicit BucketFrontier(std::pair<Dist, Node> start) : pivot{start.first}
     {
         push(start.first, std::move(start.second));
     }
 
-    [[nodiscard]] auto head() const
+    [[nodiscard]] auto& head() const
     {
-        if (!hasBucket(pivot))
+        if (bucketed == 0)
         {
             return heap.head();
         }
-        return std::make_pair(cachedDistance, std::ref(buckets[pivot].back()));
+        return buckets[pivot].back();
     }
 
     [[nodiscard]] auto popHead()
     {
-        if (!hasBucket(pivot))
+        if (bucketed == 0)
         {
             return heap.popHead();
         }
-        auto ret = std::make_pair(cachedDistance, std::move(buckets[pivot].back()));
+        auto ret = std::move(buckets[pivot].back());
         buckets[pivot].pop_back();
+        --bucketed;
+        if(buckets[pivot].empty()) {
+            buckets[pivot] = {};
+            ++pivot;
+        }
+        while (static_cast<size_t>(pivot) < buckets.size() && buckets[pivot].empty())
+        {
+            ++pivot;
+        }
         return ret;
-    }
-
-    auto hasBucket(Dist dist) const
-    {
-        return dist < static_cast<Dist>(buckets.size());
     }
 
     auto push(Dist dist, Node node)
@@ -140,62 +128,21 @@ template <typename Node, std::integral Dist, Dist MaxBuckets> struct BucketFront
         {
             throw std::invalid_argument{"Negative distances unsupported"};
         }
-        if (!hasBucket(pivot) || dist < pivot)
-        {
-            pivot = dist;
-        }
-        if (!hasBucket(dist))
+        if (buckets.size() < static_cast<size_t>(dist + 1))
         {
             buckets.resize(dist + 1);
         }
         buckets[dist].push_back(std::move(node));
-    }
-
-    auto advancePivot()
-    {
-        if (!hasBucket(pivot) || !buckets[pivot].empty())
+        if (bucketed == 0 || dist < pivot)
         {
-            return;
+            pivot = dist;
         }
-        do
-        {
-            ++pivot;
-        } while (hasBucket(pivot) && buckets[pivot].empty());
-    }
-
-    auto advanceHead(const auto& g, const auto& h)
-    {
-        while (true)
-        {
-            if (hasBucket(pivot) && buckets[pivot].empty())
-            {
-                buckets[pivot] = {};
-            }
-            if (!hasBucket(pivot))
-            {
-                heap.advanceHead(g, h);
-                return;
-            }
-            advancePivot();
-
-            if (!hasBucket(pivot))
-            {
-                heap.advanceHead(g, h);
-                return;
-            }
-            const auto& next = buckets[pivot].back();
-            cachedDistance = g(next);
-            if (pivot <= cachedDistance + h(next))
-            {
-                return;
-            }
-            std::ignore = popHead();
-        }
+        ++bucketed;
     }
 
     [[nodiscard]] auto empty() const
     {
-        return !hasBucket(pivot) && heap.empty();
+        return bucketed == 0 && heap.empty();
     }
 };
 
@@ -204,7 +151,7 @@ template <typename Node, std::integral Dist> struct BfsTieredFrontier
     std::vector<Node> frontier;
     std::vector<Node> nextFrontier;
     Dist depth{};
-    explicit BfsTieredFrontier(std::pair<Dist, Node> start) : frontier{std::move(start.second)}, depth{start.first} {}
+    explicit BfsTieredFrontier(std::pair<Dist, std::pair<Dist, Node>> start) : frontier{std::move(start.second.second)}, depth{start.first} {}
 
     [[nodiscard]] auto head() const
     {
@@ -218,19 +165,18 @@ template <typename Node, std::integral Dist> struct BfsTieredFrontier
         return ret;
     }
 
-    auto push(Dist /*unused*/, const Node& node)
+    auto maybeSwap()
     {
-        nextFrontier.push_back(node);
+        if (frontier.empty())
+        {
+            std::swap(frontier, nextFrontier);
+            ++depth;
+        }
     }
 
-    auto advanceHead(const auto& /*unused*/, const auto& /*unused*/)
+    auto push(Node node)
     {
-        if (!frontier.empty())
-        {
-            return;
-        }
-        std::swap(frontier, nextFrontier);
-        ++depth;
+        nextFrontier.push_back(std::move(node));
     }
 
     [[nodiscard]] auto empty() const
@@ -254,19 +200,21 @@ template <typename Node, std::integral Dist, typename Map, typename NeighbourF, 
 {
     using Edge = std::remove_cvref_t<std::ranges::range_reference_t<std::invoke_result_t<NeighbourF&, const Node&>>>;
     static constexpr bool unitWeights = std::same_as<Edge, Node>;
-    static constexpr bool usesBfs = unitWeights && std::same_as<HeuristicF, ZeroHeuristic<Dist>>;
+    static constexpr bool isBfs = unitWeights && std::same_as<HeuristicF, ZeroHeuristic<Dist>>;
 
     Map g;
     MoveableBox<NeighbourF> neighbours;
     MoveableBox<HeuristicF> h;
 
     static constexpr auto MaxBuckets = 1000;
-    std::conditional_t<usesBfs, BfsTieredFrontier<Node, Dist>, BucketFrontier<Node, Dist, MaxBuckets>> frontier;
+    std::conditional_t<isBfs, BfsTieredFrontier<Node, Dist>,
+                       BucketFrontier<std::pair<Dist, Node>, Dist, MaxBuckets>>
+        frontier;
 
     SearchRange() = default;
     SearchRange(Node start, NeighbourF neighbours, HeuristicF h)
         : g{{start, {}}}, neighbours{std::move(neighbours)}, h{std::move(h)},
-          frontier{{std::invoke(*(this->h), start), std::move(start)}}
+          frontier{{std::invoke(*(this->h), start), std::make_pair(Dist{}, std::move(start))}}
     {
     }
 
@@ -277,6 +225,7 @@ template <typename Node, std::integral Dist, typename Map, typename NeighbourF, 
         using value_type = std::pair<Dist, Node>;
 
       private:
+        static constexpr auto isBfs = SearchRange::isBfs;
         SearchRange* range;
 
         // All these helpers could be const since all mutation is behind the range pointer, but mutating functions are
@@ -297,7 +246,7 @@ template <typename Node, std::integral Dist, typename Map, typename NeighbourF, 
             return std::invoke(*range->neighbours, node);
         }
 
-        [[nodiscard]] auto head() const -> decltype(auto)
+        [[nodiscard]] auto head() const -> decltype(auto) 
         {
             return range->frontier.head();
         }
@@ -307,15 +256,15 @@ template <typename Node, std::integral Dist, typename Map, typename NeighbourF, 
             return range->frontier.popHead();
         }
 
-        auto push(Dist dist, const Node& node)
+        auto push(Dist dist, Node node) requires (!isBfs)
         {
-            range->frontier.push(dist, node);
+            auto f = dist + h(node);
+            range->frontier.push(f, std::make_pair(dist, std::move(node)));
         }
 
-        auto advanceHead()
+        auto push(Dist /* unused */, Node node) requires isBfs
         {
-            range->frontier.advanceHead([&](const auto& node) { return g(node); },
-                                        [&](const auto& node) { return h(node); });
+            range->frontier.push(std::move(node));
         }
 
         [[nodiscard]] auto empty() const
@@ -323,16 +272,16 @@ template <typename Node, std::integral Dist, typename Map, typename NeighbourF, 
             return range->frontier.empty();
         }
 
-        auto relax(const Node& node, Dist dist)
+        auto relax(Node node, Dist dist)
         {
             auto [it, inserted] = range->g.try_emplace(node, dist);
-            auto& nextDist = it->second;
-            if (!inserted && nextDist <= dist)
+            auto& gNode = it->second;
+            if (!inserted && gNode <= dist)
             {
                 return;
             }
-            nextDist = dist;
-            push(dist + h(node), node);
+            gNode = dist;
+            push(dist, std::move(node));
         }
 
         static auto decompose(auto&& edge) -> decltype(auto)
@@ -345,6 +294,12 @@ template <typename Node, std::integral Dist, typename Map, typename NeighbourF, 
             {
                 return std::forward<decltype(edge)>(edge);
             }
+        }
+
+        auto stale() const
+        {
+            const auto& [dist, node] = head();
+            return g(node) < dist;
         }
 
       public:
@@ -364,7 +319,17 @@ template <typename Node, std::integral Dist, typename Map, typename NeighbourF, 
                 const auto& [next, len] = decompose(edge);
                 relax(next, dist + len);
             }
-            advanceHead();
+            if constexpr (!isBfs)
+            {
+                while (!empty() && stale())
+                {
+                    std::ignore = popHead();
+                }
+            }
+            else
+            {
+                range->frontier.maybeSwap();
+            }
             return *this;
         }
 
@@ -373,7 +338,7 @@ template <typename Node, std::integral Dist, typename Map, typename NeighbourF, 
             operator++();
         }
 
-        auto operator*() const
+        auto operator*() const -> decltype(auto)
         {
             return head();
         }
