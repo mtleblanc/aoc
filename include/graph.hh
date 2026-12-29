@@ -7,6 +7,7 @@
 #include <iterator>
 #include <optional>
 #include <ranges>
+#include <stdexcept>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -46,7 +47,12 @@ template <typename Node, std::integral Dist> struct HeapFrontier
     std::vector<std::pair<Dist, Node>> frontier;
     Dist cachedDistance{};
 
-    explicit HeapFrontier(std::pair<Dist, Node> p) : frontier{std::move(p)} {}
+    HeapFrontier() = default;
+    explicit HeapFrontier(std::initializer_list<std::pair<Dist, Node>> init)
+    {
+        frontier.assign_range(init);
+        std::ranges::make_heap(frontier, std::greater{}, proj);
+    }
     [[nodiscard]] auto head() const
     {
         return std::make_pair(cachedDistance, std::ref(frontier.front().second));
@@ -83,6 +89,113 @@ template <typename Node, std::integral Dist> struct HeapFrontier
     [[nodiscard]] auto empty() const
     {
         return frontier.empty();
+    }
+};
+
+template <typename Node, std::integral Dist, Dist MaxBuckets> struct BucketFrontier
+{
+    std::vector<std::vector<Node>> buckets;
+    HeapFrontier<Node, Dist> heap;
+    Dist pivot{};
+    Dist cachedDistance{};
+    // TODO: cachedDistance should be g (start)
+    explicit BucketFrontier(std::pair<Dist, Node> start) : pivot{start.first}
+    {
+        push(start.first, std::move(start.second));
+    }
+
+    [[nodiscard]] auto head() const
+    {
+        if (!hasBucket(pivot))
+        {
+            return heap.head();
+        }
+        return std::make_pair(cachedDistance, std::ref(buckets[pivot].back()));
+    }
+
+    [[nodiscard]] auto popHead()
+    {
+        if (!hasBucket(pivot))
+        {
+            return heap.popHead();
+        }
+        auto ret = std::make_pair(cachedDistance, std::move(buckets[pivot].back()));
+        buckets[pivot].pop_back();
+        return ret;
+    }
+
+    auto hasBucket(Dist dist) const
+    {
+        return dist < static_cast<Dist>(buckets.size());
+    }
+
+    auto push(Dist dist, Node node)
+    {
+        if (dist >= MaxBuckets)
+        {
+            heap.push(dist, node);
+            return;
+        }
+        if (dist < 0)
+        {
+            throw std::invalid_argument{"Negative distances unsupported"};
+        }
+        if (!hasBucket(pivot) || dist < pivot)
+        {
+            pivot = dist;
+        }
+        if (!hasBucket(dist))
+        {
+            buckets.resize(dist + 1);
+        }
+        buckets[dist].push_back(std::move(node));
+    }
+
+    auto advancePivot()
+    {
+        if (!hasBucket(pivot) || !buckets[pivot].empty())
+        {
+            return;
+        }
+        do
+        {
+            ++pivot;
+        } while (hasBucket(pivot) && buckets[pivot].empty());
+    }
+
+    auto advanceHead(const auto& g, const auto& h)
+    {
+        while (true)
+        {
+            if (hasBucket(pivot) && buckets[pivot].empty())
+            {
+                buckets[pivot] = {};
+            }
+            if (!hasBucket(pivot))
+            {
+                heap.advanceHead(g, h);
+                return;
+            }
+            advancePivot();
+
+            if (!hasBucket(pivot))
+            {
+                heap.advanceHead(g, h);
+                return;
+            }
+            const auto& next = buckets[pivot].back();
+            cachedDistance = g(next);
+            if (pivot <= cachedDistance + h(next))
+            {
+                return;
+            }
+            std::ignore = popHead();
+        }
+    }
+
+    [[nodiscard]] auto empty() const
+    {
+        return !hasBucket(pivot) && heap.empty();
     }
 };
 
@@ -147,7 +260,8 @@ template <typename Node, std::integral Dist, typename Map, typename NeighbourF, 
     MoveableBox<NeighbourF> neighbours;
     MoveableBox<HeuristicF> h;
 
-    std::conditional_t<usesBfs, BfsTieredFrontier<Node, Dist>, HeapFrontier<Node, Dist>> frontier;
+    static constexpr auto MaxBuckets = 1000;
+    std::conditional_t<usesBfs, BfsTieredFrontier<Node, Dist>, BucketFrontier<Node, Dist, MaxBuckets>> frontier;
 
     SearchRange() = default;
     SearchRange(Node start, NeighbourF neighbours, HeuristicF h)
