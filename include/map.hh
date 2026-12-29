@@ -36,7 +36,7 @@ template <typename T> struct Capacity
     // Intended for cases where at most one adjustment is needed, so faster than %
     [[nodiscard]] T wrap(T val) const
     {
-        while (val > capacity)
+        while (val >= capacity)
         {
             val -= capacity;
         }
@@ -365,6 +365,10 @@ template <typename Node, std::integral Dist, size_t sizeHint = {}> struct OpenAd
 
     auto& at(this auto&& self, const Node& n)
     {
+        if (self.used == 0)
+        {
+            throw std::out_of_range{"No such element"};
+        }
         auto [slot, h2] = self.findSlot(n);
         if (!self.isPresent(slot))
         {

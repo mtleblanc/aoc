@@ -1,17 +1,12 @@
 #pragma once
 
 #include <algorithm>
-#include <bit>
 #include <cassert>
-#include <climits>
-#include <cstdint>
-#include <cstring>
 #include <flat_map>
 #include <functional>
 #include <iterator>
 #include <optional>
 #include <ranges>
-#include <stdexcept>
 #include <type_traits>
 #include <utility>
 #include <vector>
