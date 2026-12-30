@@ -53,7 +53,7 @@ struct Duration
 // Given a state before casting a spell, magicMissile(), etc returns a state immediately after casting
 // Given a state immediately after casting, advanceToNextDecision() gives the state the following turn before the player
 // casts
-template <resource_t Degen> struct State
+template <resource_t Degen> struct State : BytesHashable
 {
     resource_t playerHealth{PlayerHealth};
     resource_t playerMana{PlayerMana};
@@ -219,23 +219,3 @@ template <> Solution solve<Y, D>(std::istream& input)
     return {optimize<0>({hp}, damage), optimize<1>({hp}, damage)};
 }
 } // namespace aoc
-
-template <aoc::resource_t Degen> struct std::hash<aoc::State<Degen>>
-{
-    constexpr std::size_t operator()(const aoc::State<Degen>& s)
-    {
-        using T = aoc::State<Degen>;
-        static_assert(std::has_unique_object_representations_v<T>);
-        auto bytes = std::array<std::byte, sizeof(T)>{};
-        std::memcpy(bytes.data(), &s, sizeof(T));
-        uint64_t hash{};
-        for (auto i = 0UZ; i < sizeof(T); i += sizeof(uint64_t))
-        {
-            uint64_t word{};
-            std::memcpy(&word, bytes.data() + i, std::min(sizeof(word), sizeof(T) - i));
-            // NOLINTNEXTLINE(*-magic-numbers)
-            hash = (hash ^ word) * 0x9E3779B97F4A7C15ULL;
-        }
-        return hash;
-    }
-};

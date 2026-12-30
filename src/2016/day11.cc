@@ -1,11 +1,11 @@
 #include "aoc.hh"
+#include "graph.hh"
+#include "map.hh"
 #include <algorithm>
 #include <cassert>
 #include <functional>
-#include <queue>
 #include <ranges>
-#include <set>
-#include <utility>
+#include <stdexcept>
 
 /* https://adventofcode.com/2016/day/11
  */
@@ -17,15 +17,16 @@ using Solution = Solution_t<Y, D>;
 
 namespace
 {
-constexpr auto FLOORS = 4;
+constexpr auto Floors = 4;
 
-template <int N> struct ArrayState
+template <int N> struct ArrayState : BytesHashable
 {
     using Item = uint8_t;
     using Rep = std::array<Item, 2 * N + 1>;
     // generator i at floors[2*i], chip at floors[2*i + 1], elevator at floors[2*N]
     Rep floors;
-    int steps{};
+
+    constexpr bool operator==(const ArrayState<N>&) const = default;
 
     [[nodiscard]] constexpr Item& elevator()
     {
@@ -61,24 +62,18 @@ template <int N> struct ArrayState
         // only moves up. Then each item starting on floor f accounts for FLOORS - f up-moves.  The
         // net movement of the elevator is FLOORS - elevator, so factoring that out to subtract
         // later, each items up move also generates a down move for net 0
-        auto elevatorNet = FLOORS - elevator();
-        auto chipNGenMoves =
-            FLOORS * (4 * N) - 2 * (std::ranges::fold_left(floors, 0, std::plus<>()) - elevator());
+        auto elevatorNet = Floors - elevator();
+        auto chipNGenMoves = Floors * (4 * N) - 2 * (std::ranges::fold_left(floors, 0, std::plus<>()) - elevator());
         // but we are carrying one element permanently and overcounted it, which can be any item
         // from the elevator's starting floor, i.e. another elevatorNet*2
         // there's an edgecase if only one item is on the elevator's floor and no items are below
         // it, this can count negative, so clamp
-        return chipNGenMoves - std::min(3 * elevatorNet, chipNGenMoves) + steps;
-    }
-
-    constexpr auto operator<=>(const ArrayState<N>& o) const
-    {
-        return aStarDistance() <=> o.aStarDistance();
+        return chipNGenMoves - std::min(3 * elevatorNet, chipNGenMoves);
     }
 
     [[nodiscard]] constexpr bool isDone() const
     {
-        return std::ranges::all_of(floors, [](auto f) { return f == FLOORS; });
+        return std::ranges::all_of(floors, [](auto f) { return f == Floors; });
     }
 
     [[nodiscard]] constexpr bool isValid() const
@@ -106,7 +101,7 @@ template <int N> struct ArrayState
         std::vector<int> dirs;
         for (auto dir : {-1, 1})
         {
-            if ((dir == -1 && elevator() <= 1) || (dir == 1 && elevator() >= FLOORS))
+            if ((dir == -1 && elevator() <= 1) || (dir == 1 && elevator() >= Floors))
             {
                 continue;
             }
@@ -117,7 +112,6 @@ template <int N> struct ArrayState
                     continue;
                 }
                 auto next = *this;
-                ++next.steps;
                 next.floors[idx] += dir;
                 next.elevator() += dir;
                 if (next.isValid())
@@ -144,41 +138,44 @@ template <int N> struct ArrayState
         }
         return nexts;
     }
-
-    using Sig = Rep;
-    [[nodiscard]] auto sig() const
-    {
-        return floors;
-    }
 };
 
 template <typename St> int solve(St s)
 {
-    std::set<typename St::Sig> seen;
-    std::priority_queue<St, std::vector<St>, std::greater<>> frontier;
-    seen.insert(s.sig());
-    frontier.push(s);
-    while (frontier.size())
+    auto astar = search<St, int, OpenAddressHashMap<St, int>>(
+        s, [](const St& s) { return s.nextStates(); }, [](const St& s) { return s.aStarDistance(); });
+    auto it = std::ranges::find_if(astar, [](const auto& p) { return p.second.isDone(); });
+    if (it == astar.end())
     {
-        St s = frontier.top();
-        frontier.pop();
-        if (s.isDone())
-        {
-            return s.steps;
-        }
-        for (auto& ns : s.nextStates())
-        {
-            if (!seen.contains(ns.sig()))
-            {
-                frontier.push(std::move(ns));
-                seen.insert(ns.sig());
-            }
-        }
+        throw std::invalid_argument{"No solution found"};
     }
-    return 0;
+    return (*it).first;
+
+    // std::set<typename St::Sig> seen;
+    // std::priority_queue<St, std::vector<St>, std::greater<>> frontier;
+    // seen.insert(s.sig());
+    // frontier.push(s);
+    // while (frontier.size())
+    // {
+    //     St s = frontier.top();
+    //     frontier.pop();
+    //     if (s.isDone())
+    //     {
+    //         return s.steps;
+    //     }
+    //     for (auto& ns : s.nextStates())
+    //     {
+    //         if (!seen.contains(ns.sig()))
+    //         {
+    //             frontier.push(std::move(ns));
+    //             seen.insert(ns.sig());
+    //         }
+    //     }
+    // }
+    // return 0;
 }
 
-template <int N> int arraySolve([[maybe_unused]] const std::vector<uint8_t>& start)
+template <int N> int arraySolve(const std::vector<uint8_t>& start)
 {
     if (start.size() % 2 == 0)
     {

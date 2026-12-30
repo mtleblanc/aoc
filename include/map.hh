@@ -399,4 +399,30 @@ template <typename Node, std::integral Dist, size_t sizeHint = {}> struct OpenAd
         return std::make_tuple(&data[slot], false);
     }
 };
+
+struct BytesHashable
+{
+    constexpr auto operator<=>(const BytesHashable&) const = default;
+};
 } // namespace aoc
+
+template <typename T>
+    requires std::derived_from<T, aoc::BytesHashable>
+struct std::hash<T>
+{
+    constexpr std::size_t operator()(const T& s)
+    {
+        static_assert(std::has_unique_object_representations_v<T>);
+        auto bytes = std::array<std::byte, sizeof(T)>{};
+        std::memcpy(bytes.data(), &s, sizeof(T));
+        uint64_t hash{};
+        for (auto i = 0UZ; i < sizeof(T); i += sizeof(uint64_t))
+        {
+            uint64_t word{};
+            std::memcpy(&word, bytes.data() + i, std::min(sizeof(word), sizeof(T) - i));
+            // NOLINTNEXTLINE(*-magic-numbers)
+            hash = (hash ^ word) * 0x9E3779B97F4A7C15ULL;
+        }
+        return hash;
+    }
+};
