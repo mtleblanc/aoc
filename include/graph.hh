@@ -151,7 +151,9 @@ template <typename Node, std::integral Dist> struct BfsTieredFrontier
 {
     std::vector<Node> frontier;
     std::vector<Node> nextFrontier;
+
     Dist depth{};
+
     explicit BfsTieredFrontier(std::pair<Dist, std::pair<Dist, Node>> start)
         : frontier{std::move(start.second.second)}, depth{start.first}
     {
@@ -280,12 +282,14 @@ template <typename Node, std::integral Dist, typename Map, typename NeighbourF, 
         auto relax(const Node& node, Dist dist)
         {
             auto [it, inserted] = range->g.try_emplace(node, dist);
-            auto& gNode = it->second;
-            if (!inserted && gNode <= dist)
+            if (!inserted)
             {
-                return;
+                if (it->second <= dist)
+                {
+                    return;
+                }
+                it->second = dist;
             }
-            gNode = dist;
             push(dist, node);
         }
 
