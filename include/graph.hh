@@ -106,7 +106,8 @@ template <typename Node, std::integral Dist, Dist MaxBuckets> struct BucketFront
         auto ret = std::move(buckets[pivot].back());
         buckets[pivot].pop_back();
         --bucketed;
-        if(buckets[pivot].empty()) {
+        if (buckets[pivot].empty())
+        {
             buckets[pivot] = {};
             ++pivot;
         }
@@ -151,7 +152,10 @@ template <typename Node, std::integral Dist> struct BfsTieredFrontier
     std::vector<Node> frontier;
     std::vector<Node> nextFrontier;
     Dist depth{};
-    explicit BfsTieredFrontier(std::pair<Dist, std::pair<Dist, Node>> start) : frontier{std::move(start.second.second)}, depth{start.first} {}
+    explicit BfsTieredFrontier(std::pair<Dist, std::pair<Dist, Node>> start)
+        : frontier{std::move(start.second.second)}, depth{start.first}
+    {
+    }
 
     [[nodiscard]] auto head() const
     {
@@ -207,8 +211,7 @@ template <typename Node, std::integral Dist, typename Map, typename NeighbourF, 
     MoveableBox<HeuristicF> h;
 
     static constexpr auto MaxBuckets = 1000;
-    std::conditional_t<isBfs, BfsTieredFrontier<Node, Dist>,
-                       BucketFrontier<std::pair<Dist, Node>, Dist, MaxBuckets>>
+    std::conditional_t<isBfs, BfsTieredFrontier<Node, Dist>, BucketFrontier<std::pair<Dist, Node>, Dist, MaxBuckets>>
         frontier;
 
     SearchRange() = default;
@@ -246,7 +249,7 @@ template <typename Node, std::integral Dist, typename Map, typename NeighbourF, 
             return std::invoke(*range->neighbours, node);
         }
 
-        [[nodiscard]] auto head() const -> decltype(auto) 
+        [[nodiscard]] auto head() const -> decltype(auto)
         {
             return range->frontier.head();
         }
@@ -256,13 +259,15 @@ template <typename Node, std::integral Dist, typename Map, typename NeighbourF, 
             return range->frontier.popHead();
         }
 
-        auto push(Dist dist, const Node& node) requires (!isBfs)
+        auto push(Dist dist, const Node& node)
+            requires(!isBfs)
         {
             auto f = dist + h(node);
             range->frontier.push(f, std::make_pair(dist, node));
         }
 
-        auto push(Dist /* unused */, const Node& node) requires isBfs
+        auto push(Dist /* unused */, const Node& node)
+            requires isBfs
         {
             range->frontier.push(node);
         }

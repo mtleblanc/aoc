@@ -410,7 +410,7 @@ template <typename T>
     requires std::derived_from<T, aoc::BytesHashable>
 struct std::hash<T>
 {
-    constexpr std::size_t operator()(const T& s)
+    constexpr std::size_t operator()(const T& s) const
     {
         static_assert(std::has_unique_object_representations_v<T>);
         auto bytes = std::array<std::byte, sizeof(T)>{};

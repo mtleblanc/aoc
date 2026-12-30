@@ -35,6 +35,7 @@ constexpr inline auto plus = std::plus<>{};
 constexpr inline auto times = std::multiplies<>{};
 constexpr inline auto eq = std::equal_to<>{};
 constexpr inline auto toVec = std::ranges::to<std::vector>();
+template <size_t N> constexpr inline auto project = [](const auto& t) { return std::get<N>(t); };
 
 // TODO: make this work for more than just ptrdiff_t
 template <std::integral T = int> constexpr T narrow(ptrdiff_t n)
