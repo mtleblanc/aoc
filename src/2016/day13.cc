@@ -1,6 +1,9 @@
 #include "aoc.hh"
-#include <deque>
-#include <set>
+#include "coords.hh"
+#include "graph.hh"
+#include "map.hh"
+#include "util.hh"
+#include <stdexcept>
 
 /* https://adventofcode.com/2016/day/13
  */
@@ -13,90 +16,38 @@ using Solution = Solution_t<Y, D>;
 namespace
 {
 using Coord = std::pair<int, int>;
-struct Path
-{
-    Coord c;
-    int steps;
-};
 
-bool valid(Coord coords, int seed)
+constexpr auto neighbours(int seed)
 {
-    auto [x, y] = coords;
-    return x >= 0 && y >= 0 && std::popcount(static_cast<uint32_t>(x * x + 3 * x + 2 * x * y + y + y * y + seed)) % 2 == 0;
-}
-
-Coord operator+(const Coord& l, const Coord& r)
-{
-    return {l.first + r.first, l.second + r.second};
-}
-
-constexpr auto DIRS = std::array<Coord, 4>{{{1, 0}, {-1, 0}, {0, 1}, {0, -1}}};
-
-int part1(int seed)
-{
-    constexpr auto TARGET = std::make_pair(31, 39);
-    std::set<Coord> seen;
-    std::deque<Path> frontier;
-    Coord start = {1, 1};
-    seen.insert(start);
-    frontier.push_back({start, 0});
-    while (frontier.size())
+    auto valid = [=](Coord c)
     {
-        auto [c, s] = frontier.front();
-        frontier.pop_front();
-        ++s;
-        for (auto d : DIRS)
-        {
-            auto n = c + d;
-            if (n == TARGET)
-            {
-                return s;
-            }
-            if (!valid(n, seed) || seen.contains(n))
-            {
-                continue;
-            }
-            seen.insert(n);
-            frontier.emplace_back(n, s);
-        }
-    }
-    // unreachable
-    return 0;
+        auto [x, y] = c;
+        return x >= 0 && y >= 0 &&
+               std::popcount(static_cast<uint32_t>(x * x + 3 * x + 2 * x * y + y + y * y + seed)) % 2 == 0;
+    };
+    return [=](Coord c) { return DIRS4 | vw::transform([=](auto d) { return c + d; }) | vw::filter(valid); };
 }
 
-int part2(int seed)
+auto part1(int seed)
 {
-    constexpr auto MAX_STEPS = 50;
-    std::set<Coord> seen;
-    std::deque<Path> frontier;
-    Coord start = {1, 1};
-    seen.insert(start);
-    frontier.push_back({start, 0});
-    while (frontier.size())
+    constexpr auto Target = std::make_pair(31, 39);
+    auto bfs = search(Coord{1, 1}, neighbours(seed));
+    auto it = rg::find(bfs, Target, project<1>);
+    if (it == bfs.end())
     {
-        auto [c, s] = frontier.front();
-        frontier.pop_front();
-        if (s == MAX_STEPS)
-        {
-            continue;
-        }
-        ++s;
-        for (auto d : DIRS)
-        {
-            auto n = c + d;
-            if (!valid(n, seed) || seen.contains(n))
-            {
-                continue;
-            }
-            seen.insert(n);
-            if (s < MAX_STEPS)
-            {
-                frontier.emplace_back(n, s);
-            }
-        }
+        throw std::invalid_argument{"No solution found"};
     }
-    return static_cast<int>(seen.size());
+    return (*it).first;
 }
+
+auto part2(int seed)
+{
+    constexpr auto MaxSteps = 50;
+    auto bfs = search(Coord{1, 1}, neighbours(seed));
+    auto locations = bfs | vw::take_while([](const auto& p) { return p.first <= MaxSteps; });
+    return rg::distance(locations);
+}
+
 } // namespace
 template <> Solution solve<Y, D>(std::istream& input)
 {
