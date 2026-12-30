@@ -55,7 +55,7 @@ template <size_t Y> struct YearPrinter
 
 int main(int argc, char* argv[])
 {
-    constexpr auto Y = 2026;
+    constexpr auto Y = 2015;
     constexpr auto DAYS = 25;
 
     bool includeSlow = false;
