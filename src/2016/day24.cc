@@ -1,10 +1,10 @@
 #include "aoc.hh"
+#include "graph.hh"
+#include "grid.hh"
+#include "map.hh"
 #include <algorithm>
 #include <cassert>
-#include <deque>
-#include <memory>
 #include <ranges>
-#include <set>
 
 /* https://adventofcode.com/2016/day/24
  */
@@ -17,110 +17,66 @@ using Solution = Solution_t<Y, D>;
 namespace
 {
 
-template <typename Loc, typename Visited> struct State
+struct State : BytesHashable
 {
-    Loc loc;
-    Visited visited;
-    auto operator<=>(const State<Loc, Visited>& o) const = default;
+    int index{};
+    unsigned remaining{};
+
+    constexpr State() = default;
+    constexpr State(int index, unsigned remaining) : index{index}, remaining{remaining} {}
+
+    constexpr bool operator==(const State&) const = default;
 };
 
-template <typename Loc, typename Visited> struct Path
+auto toBit(char c) -> unsigned
 {
-    int steps;
-    State<Loc, Visited> state;
-};
+    assert(c >= '0' && c <= '9');
+    return 1U << (c - '0');
+}
 
-template <typename T, std::unsigned_integral I = unsigned> class VisitSet
-{
-    std::shared_ptr<std::vector<T>> targets_;
-    I seen_{};
-
-  public:
-    VisitSet(const std::shared_ptr<std::vector<T>>& targets) : targets_{targets}
-    {
-        assert(targets->size() + 1 <= std::numeric_limits<I>::digits);
-        seen_ = (1U << targets->size()) - 1U;
-    }
-
-    [[nodiscard]] bool isDone() const
-    {
-        return seen_ == 0;
-    }
-
-    [[nodiscard]] VisitSet<T, I> visit(T t) const
-    {
-        auto bit = 1U << std::ranges::distance(targets_->begin(), std::ranges::find(*targets_, t));
-        if (!(seen_ & bit))
-        {
-            return *this;
-        }
-        auto ret = *this;
-        ret.seen_ &= ~bit;
-        return ret;
-    }
-
-    auto operator<=>(const VisitSet<T, I>& o) const
-    {
-        return seen_ <=> o.seen_;
-    }
-    auto operator==(const VisitSet<T, I>& o) const
-    {
-        return ((*this) <=> o) == std::strong_ordering::equal;
-    }
-};
 } // namespace
 
 template <> Solution solve<Y, D>(std::istream& input)
 {
-    const auto maze = slurp(input);
-    const auto stride = std::ranges::distance(maze.begin(), std::ranges::find(maze, '\n')) + 1;
-    assert(maze.size() % stride == 0);
-    const auto start = std::ranges::distance(maze.begin(), std::ranges::find(maze, '0'));
-    auto targets = std::ranges::to<std::vector>(
-        maze | std::views::filter([](auto c) { return c != '.' && c != '#' && c != '\n'; }));
-    std::ranges::sort(targets);
-    const auto ptargets = std::make_shared<decltype(targets)>(std::move(targets));
+    const auto lines = readAllLines(input);
+    const auto grid = Grid{lines, '#'};
 
-    auto seen = std::set<State<ssize_t, VisitSet<char>>>{};
-    auto horizon = std::deque<Path<ssize_t, VisitSet<char>>>{};
+    auto start = State{*grid.indexOf('0'), 0U};
 
-    const auto initial = State{.loc = start, .visited = VisitSet{ptargets}.visit('0')};
-    seen.insert(initial);
-    horizon.emplace_front(0, initial);
-    const auto neighbours = {-1Z, 1Z, stride, -stride};
-    std::optional<int> part1;
+    auto targets = grid | vw::filter([](auto c) { return c != '#' && c != '.' && c != '0'; });
+    start.remaining = rg::fold_left(targets, 0U, [=](auto acc, auto c) { return acc | toBit(c); });
 
-    while (horizon.size())
+    auto clearBitAt = [&](auto index, auto remaining)
     {
-        const auto& cur = horizon.front();
-        if (!part1 && cur.state.visited.isDone())
-        {
-            part1 = cur.steps;
-        }
-        if (cur.state.visited.isDone() && maze[cur.state.loc] == '0')
-        {
-            return {*part1, cur.steps};
-        }
-        for (auto d : neighbours)
-        {
-            auto loc = d + cur.state.loc;
-            if (maze[loc] == '#')
-            {
-                continue;
-            }
-            auto state = State{.loc = loc,
-                               .visited = maze[loc] == '.' ? cur.state.visited
-                                                           : cur.state.visited.visit(maze[loc])};
-            if (seen.contains(state))
-            {
-                continue;
-            }
-            seen.insert(state);
-            horizon.emplace_back(cur.steps + 1, state);
-        }
-        horizon.pop_front();
-    }
+        auto c = grid[index];
+        return c == '.' ? remaining : remaining & ~toBit(c);
+    };
 
-    return {};
+    auto end = State{start.index, 0U};
+
+    auto directions = std::array{-1, 1, -grid.width(), grid.width()};
+    auto neighbours = [&](const State& state)
+    {
+        auto [index, remaining] = state;
+        return directions | vw::transform([=](auto dir) { return index + dir; }) |
+               vw::filter([&](auto i) { return grid[i] != '#'; }) |
+               vw::transform([=, &clearBitAt](auto i) { return State{i, clearBitAt(i, remaining)}; });
+    };
+
+    auto bfs = search<State, int, OpenAddressHashMap<State, int>>(start, neighbours);
+    Solution sol;
+    auto it = rg::find_if(bfs, [](auto state) { return state.remaining == 0; }, project<1>);
+    if (it == bfs.end())
+    {
+        throw std::invalid_argument{"No solution found"};
+    }
+    sol.part1 = (*it).first;
+    it = rg::find_if(std::move(it), bfs.end(), [=](auto state) { return state == end; }, project<1>);
+    if (it == bfs.end())
+    {
+        throw std::invalid_argument{"No solution found"};
+    }
+    sol.part2 = (*it).first;
+    return sol;
 }
 } // namespace aoc
