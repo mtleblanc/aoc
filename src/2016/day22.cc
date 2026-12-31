@@ -1,10 +1,12 @@
 #include "aoc.hh"
+#include "coords.hh"
+#include "graph.hh"
+#include "map.hh"
 #include <algorithm>
 #include <cassert>
 #include <ctre.hpp>
-#include <queue>
 #include <ranges>
-#include <set>
+#include <stdexcept>
 #include <utility>
 
 /* https://adventofcode.com/2016/day/22
@@ -24,27 +26,29 @@ struct Node
     int cap;
     int used;
 
-    auto operator<=>(const Node& o) const = default;
+    [[nodiscard]] constexpr auto coords() const
+    {
+        return std::make_pair(x, y);
+    }
+
+    constexpr auto operator<=>(const Node& o) const = default;
 };
 
 [[maybe_unused]] std::istream& operator>>(std::istream& is, Node& n)
 {
-    constexpr auto DF =
-        ctll::fixed_string(R"(/dev/grid/node-x(\d+)-y(\d+)\s*(\d+)T\s*(\d+)T\s*(\d+)T\s*(\d+)%)");
+    constexpr auto DF = ctll::fixed_string(R"(/dev/grid/node-x(\d+)-y(\d+)\s*(\d+)T\s*(\d+)T\s*(\d+)T\s*(\d+)%)");
     constexpr auto X = 1;
     constexpr auto Y = 2;
-    constexpr auto CAP = 3;
-    [[maybe_unused]] constexpr auto USED = 4;
-    [[maybe_unused]] constexpr auto FREE = 5;
-    [[maybe_unused]] constexpr auto PCT = 6;
+    constexpr auto Capacity = 3;
+    constexpr auto Used = 4;
     std::string line;
     std::getline(is, line);
     if (auto m = ctre::match<DF>(line))
     {
         n.x = m.get<X>().to_number();
         n.y = m.get<Y>().to_number();
-        n.cap = m.get<CAP>().to_number();
-        n.used = m.get<USED>().to_number();
+        n.cap = m.get<Capacity>().to_number();
+        n.used = m.get<Used>().to_number();
         return is;
     }
     is.setstate(std::ios_base::failbit);
@@ -53,16 +57,12 @@ struct Node
 
 auto canMove(const Node& from)
 {
-    return [&from](const Node& to)
-    { return from != to && from.used > 0 && to.cap - to.used >= from.used; };
+    return [&from](const Node& to) { return from != to && from.used > 0 && to.cap - to.used >= from.used; };
 }
 
 auto countValid(const std::vector<Node>& nodes)
 {
-    return std::ranges::fold_left(
-        nodes | std::views::transform([&nodes](auto n)
-                                      { return std::ranges::count_if(nodes, canMove(n)); }),
-        0, std::plus<>());
+    return rg::fold_left(nodes | vw::transform([&](auto n) { return rg::count_if(nodes, canMove(n)); }), 0, plus);
 }
 
 // It doesn't seem viable to solve this problem in general, but the input is very constrained
@@ -75,104 +75,86 @@ auto countValid(const std::vector<Node>& nodes)
 // for a full ~1000 block puzzle is also infeasible, but to just solve one piece we can just do a
 // bfs or A*
 
-struct PuzzleState
+constexpr auto abs(std::pair<int, int> p)
+{
+    return std::make_pair(std::abs(p.first), std::abs(p.second));
+}
+
+constexpr auto magnitude(std::pair<int, int> p)
+{
+    return p.first + p.second;
+}
+
+struct State
 {
     std::pair<int, int> empty;
     std::pair<int, int> target;
-    auto operator<=>(const PuzzleState& o) const = default;
+
+    constexpr State() = default;
+    constexpr State(std::pair<int, int> empty, std::pair<int, int> target) : empty{empty}, target{target} {}
+    constexpr auto operator<=>(const State& o) const = default;
+
+    [[nodiscard]] constexpr auto isDone() const
+    {
+        return target == std::pair(0, 0);
+    }
+
+    [[nodiscard]] constexpr auto h() const
+    {
+        if (isDone())
+        {
+            return 0;
+        }
+        return 3 * (magnitude(target) - 1) + magnitude(abs(empty - target));
+    }
+
+    [[nodiscard]] constexpr State move(std::pair<int, int> dir) const
+    {
+        State ret{empty + dir, target};
+        if (ret.empty == target)
+        {
+            ret.target = empty;
+        }
+        return ret;
+    }
 };
-
-class PuzzleSearch
-{
-    int estimate{};
-    int steps_;
-    PuzzleState s_;
-    void updateEstimate();
-
-  public:
-    PuzzleSearch(PuzzleState s, int steps = 0) : steps_{steps}, s_{std::move(s)}
-    {
-        updateEstimate();
-    }
-    auto operator<=>(const PuzzleSearch& o) const = default;
-    [[nodiscard]] auto isDone() const
-    {
-        return s_.target == std::pair(0, 0);
-    }
-    [[nodiscard]] auto steps() const
-    {
-        return steps_;
-    }
-    [[nodiscard]] auto state() const
-    {
-        return s_;
-    }
-};
-
-void PuzzleSearch::updateEstimate()
-{
-    // we need to at least move the empty square to target
-    // which will move target once
-    // to move target again we need at least 3 more moves (if moving perpendicular to last move)
-    if (isDone())
-    {
-        estimate = steps_;
-        return;
-    }
-    auto distToTar =
-        std::abs(s_.target.first - s_.empty.first) + std::abs(s_.target.second - s_.empty.second);
-    auto tarToOrigin = s_.target.first + s_.target.second;
-    estimate = steps_ + distToTar + 3 * (tarToOrigin - 1);
-}
-
-std::pair<int, int> operator+(const std::pair<int, int>& l, const std::pair<int, int>& r)
-{
-    return {l.first + r.first, l.second + r.second};
-}
 
 auto solveSlidingBlock(const std::vector<Node>& nodes)
 {
-    auto empty = std::ranges::find_if(nodes, [](auto n) { return n.used == 0; });
-    auto target = std::ranges::max(nodes | std::views::filter([](auto n) { return n.y == 0; }) |
-                                   std::views::transform(&Node::x));
+    auto empty = rg::find_if(nodes, [](auto n) { return n.used == 0; });
     auto space = empty->cap;
-    auto valid = std::ranges::to<std::set>(
-        nodes | std::views::filter([space](auto n) { return n.used <= space; }) |
-        std::views::transform([](auto n) { return std::make_pair(n.x, n.y); }));
-    std::set<PuzzleState> seen;
-    std::priority_queue<PuzzleSearch, std::vector<PuzzleSearch>, std::greater<>> horizon;
-    PuzzleState start{.empty = {empty->x, empty->y}, .target = {target, 0}};
-    seen.insert(start);
-    horizon.emplace(start);
-    while (horizon.size())
+
+    auto target = rg::max(nodes | vw::filter([](auto n) { return n.y == 0; }) | vw::transform(&Node::x));
+    auto startState = State{empty->coords(), {target, 0}};
+
+    // padding so we can skip bounds checking
+    auto width = rg::max(nodes | vw::transform(&Node::x)) + 2;
+    auto height = rg::max(nodes | vw::transform(&Node::y)) + 3;
+    auto validIndices = std::vector<uint8_t>(static_cast<size_t>(width) * height);
+    auto valid = [&](std::pair<int, int> p) -> auto&
     {
-        auto cur = horizon.top();
-        horizon.pop();
-        if (cur.isDone())
-        {
-            return cur.steps();
-        }
-        constexpr auto DIRS =
-            std::array<std::pair<int, int>, 4>{{{1, 0}, {-1, 0}, {0, 1}, {0, -1}}};
-        for (auto d : DIRS)
-        {
-            auto state = cur.state();
-            auto newEmpty = state.empty + d;
-            if (!valid.contains(newEmpty))
-            {
-                continue;
-            }
-            auto newTarget = newEmpty == state.target ? state.empty : state.target;
-            PuzzleState newState{.empty = newEmpty, .target = newTarget};
-            if (seen.contains(newState))
-            {
-                continue;
-            }
-            seen.insert(newState);
-            horizon.emplace(newState, cur.steps() + 1);
-        }
+        auto [x, y] = p;
+        return validIndices[width + x + y * width];
+    };
+
+    for (const auto& n : nodes | vw::filter([=](const auto& n) { return n.used <= space; }))
+    {
+        valid(n.coords()) = 1;
     }
-    return -1;
+
+    auto neighbours = [&](const State& state)
+    {
+        return DIRS4 | vw::filter([&](auto d) { return valid(d + state.empty); }) |
+               vw::transform([&](auto d) { return state.move(d); });
+    };
+
+    auto astar = search(startState, neighbours, [](const State& state) { return state.h(); });
+    auto it = rg::find_if(astar, [](const State& state) { return state.isDone(); }, project<1>);
+    if (it == astar.end())
+    {
+        throw std::invalid_argument{"No solution found"};
+    }
+    return (*it).first;
 }
 
 } // namespace

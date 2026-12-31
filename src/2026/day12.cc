@@ -4,8 +4,8 @@
 #include "util.hh"
 #include <algorithm>
 #include <cassert>
-#include <flat_map>
 #include <functional>
+#include <map>
 #include <stdexcept>
 
 /* https://adventofcode.com/2026/day/12
@@ -23,8 +23,8 @@ struct Room;
 
 using Coord = std::pair<long, long>;
 using Neighbour = std::pair<Coord, long>;
-using Edges = std::flat_map<Coord, std::vector<Neighbour>>;
-using Distances = std::flat_map<Coord, long>;
+using Edges = std::map<Coord, std::vector<Neighbour>>;
+using Distances = std::map<Coord, long>;
 using RoomList = std::array<Room, static_cast<size_t>(std::numeric_limits<unsigned char>::max()) + 1>;
 
 struct Graph

@@ -2,9 +2,9 @@
 
 #include <algorithm>
 #include <cassert>
-#include <flat_map>
 #include <functional>
 #include <iterator>
+#include <map>
 #include <optional>
 #include <ranges>
 #include <stdexcept>
@@ -373,7 +373,7 @@ template <typename Node, std::integral Dist, typename Map, typename NeighbourF, 
 };
 
 // TODO: What should default Map be?
-template <typename Node, typename Dist = long, typename Map = std::flat_map<Node, Dist>, typename NeighbourF,
+template <typename Node, typename Dist = long, typename Map = std::map<Node, Dist>, typename NeighbourF,
           typename HeuristicF = ZeroHeuristic<Dist>>
 auto search(Node start, NeighbourF neighbours, HeuristicF h = {})
 {
