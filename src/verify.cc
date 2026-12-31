@@ -1,4 +1,5 @@
 #include "dispatch.hh"
+#include <chrono>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -64,6 +65,7 @@ struct Stats
     int passed = 0;
     int failed = 0;
     int skipped = 0;
+    std::chrono::microseconds elapsed{};
 };
 
 void processDay(bool record, size_t year, size_t day, const std::filesystem::path& root,
@@ -90,7 +92,11 @@ void processDay(bool record, size_t year, size_t day, const std::filesystem::pat
         return;
     }
 
+    auto start = std::chrono::steady_clock::now();
     auto [p1, p2] = aoc::runSolver(year, day, ifs);
+    auto duration = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - start);
+    stats.elapsed += duration;
+    auto timing = "  (" + std::to_string(duration.count()) + " μs)";
 
     if (record)
     {
@@ -104,7 +110,7 @@ void processDay(bool record, size_t year, size_t day, const std::filesystem::pat
         }
         answers[yearKey][dayKey] = {p1, p2};
         std::cout << GREEN << "REC " << RESET << "  " << year << " Day " << std::setfill('0')
-                  << std::setw(2) << day << "  [" << p1 << ", " << p2 << "]\n";
+                  << std::setw(2) << day << "  [" << p1 << ", " << p2 << "]" << timing << "\n";
         ++stats.passed;
     }
     else
@@ -116,7 +122,7 @@ void processDay(bool record, size_t year, size_t day, const std::filesystem::pat
         if (ok)
         {
             std::cout << GREEN << "PASS" << RESET << "  " << year << " Day " << std::setfill('0')
-                      << std::setw(2) << day << "\n";
+                      << std::setw(2) << day << timing << "\n";
             ++stats.passed;
         }
         else
@@ -131,7 +137,7 @@ void processDay(bool record, size_t year, size_t day, const std::filesystem::pat
             {
                 std::cout << "  part2: got " << p2 << " expected " << exp2;
             }
-            std::cout << "\n";
+            std::cout << timing << "\n";
             ++stats.failed;
         }
     }
@@ -192,7 +198,7 @@ int main(int argc, char* argv[])
     {
         std::cout << "\n"
                   << stats.passed << " passed, " << stats.failed << " failed, " << stats.skipped
-                  << " skipped\n";
+                  << " skipped  (" << stats.elapsed.count() / 1000 << " ms total)\n";
     }
 
     return stats.failed > 0 ? 1 : 0;
