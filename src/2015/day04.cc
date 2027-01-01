@@ -66,7 +66,7 @@ template <int N> std::optional<long> mineSlice(const std::string& prefix, ssize_
             }
             stringViews[i] = {str.data(), res.ptr};
         }
-        md5<Stride>(stringViews, hashes);
+        md5SingleBlocks<Stride>(stringViews, hashes);
         auto it = rg::find_if(hashes, hasStartingZeros<N>);
         if (it != hashes.end())
         {

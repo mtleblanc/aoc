@@ -1,7 +1,9 @@
 #pragma once
 
 #include <array>
+#include <cassert>
 #include <climits>
+#include <concepts>
 #include <cstdint>
 #include <cstring>
 #include <span>
@@ -39,70 +41,18 @@ constexpr auto K = std::array<uint32_t, 64>
  0xf7537e82, 0xbd3af235, 0x2ad7d2bb, 0xeb86d391};
 // clang-format on
 
-constexpr uint32_t a0 = 0x67452301;
-constexpr uint32_t b0 = 0xefcdab89;
-constexpr uint32_t c0 = 0x98badcfe;
-constexpr uint32_t d0 = 0x10325476;
+constexpr std::array<uint32_t, 4> initialState = {0x67452301, 0xefcdab89, 0x98badcfe, 0x10325476};
 
 template <size_t L> struct Uint32Vector
 {
     // NOLINTNEXTLINE(*-using)
     typedef uint32_t type __attribute__((vector_size(L * 4)));
 };
-template <size_t L> using Uint32Vector_t = Uint32Vector<L>::type;
 
-template <size_t L> constexpr auto leftrotate(Uint32Vector_t<L> F, uint32_t s)
-{
-    return (F << s) | (F >> (32 - s));
-}
-
-template <size_t L>
-constexpr auto md5Round(std::array<Uint32Vector_t<L>, 16>& M, std::array<Uint32Vector_t<L>, 4>& state)
-{
-    auto& a0 = state[0];
-    auto& b0 = state[1];
-    auto& c0 = state[2];
-    auto& d0 = state[3];
-    auto A = a0;
-    auto B = b0;
-    auto C = c0;
-    auto D = d0;
-    for (auto i = 0; i < 64; ++i)
-    {
-        auto F = Uint32Vector_t<L>{};
-        auto g = uint32_t{};
-        if (i < 16)
-        {
-            F = (B & C) | (~B & D);
-            g = i;
-        }
-        else if (i < 32)
-        {
-            F = (D & B) | (~D & C);
-            g = (5 * i + 1) % 16;
-        }
-        else if (i < 48)
-        {
-            F = B ^ C ^ D;
-            g = (3 * i + 5) % 16;
-        }
-        else
-        {
-            F = C ^ (B | ~D);
-            g = (7 * i) % 16;
-        }
-        F = F + A + K[i] + M[g];
-        A = D;
-        D = C;
-        C = B;
-        B = B + leftrotate<L>(F, s[i]);
-    }
-    a0 = a0 + A;
-    b0 = b0 + B;
-    c0 = c0 + C;
-    d0 = d0 + D;
-}
-} // namespace
+using Digest = std::array<uint8_t, 16>;
+using DigestHex = std::array<char, 32>;
+constexpr auto ChunkSize = 512UZ / CHAR_BIT;
+constexpr auto MaxSingleBlockBytes = (512UZ - 65UZ) / CHAR_BIT;
 
 struct MessageProgress
 {
@@ -114,105 +64,299 @@ struct MessageProgress
     bool skip{};
 };
 
-template <size_t Lanes = 16> auto md5(std::span<std::string_view> messages, std::span<std::array<uint8_t, 16>> out = {})
+constexpr uint32_t partialBytesAnd1Pad(std::string_view v)
 {
-    constexpr auto BlockLength = 16;
-    auto state = std::array<Uint32Vector_t<Lanes>, 4>{a0, b0, c0, d0};
-    auto ret = std::vector<std::array<uint8_t, 16>>{};
-    if (!out.empty() && out.size() < messages.size())
-    {
+    return (v.size() > 0 ? (static_cast<uint8_t>(v[0]) << CHAR_BIT * 0) : 0) |
+           (v.size() > 1 ? (static_cast<uint8_t>(v[1]) << CHAR_BIT * 1) : 0) |
+           (v.size() > 2 ? (static_cast<uint8_t>(v[2]) << CHAR_BIT * 2) : 0) | (0x80U << v.size() * CHAR_BIT);
+}
 
-        throw std::invalid_argument{"Out span smaller than input span"};
-    }
-    if (out.empty())
+template <size_t Lanes> struct SimdMd5
+{
+    using Vec = Uint32Vector<Lanes>::type;
+    using State = std::array<Vec, 4>;
+    using StateHex = std::array<Vec, 8>;
+    using Chunk = std::array<Vec, 16>;
+
+    constexpr static auto leftrotate(Vec F, uint32_t s)
     {
-        ret.resize(messages.size());
-        out = ret;
+        return (F << s) | (F >> (32 - s));
     }
-    auto nextIndex = 0U;
-    std::array<MessageProgress, Lanes> messageProgresses{};
-    auto active = Lanes;
-    while (active)
+
+    constexpr static auto initialStateBroadcast = []
     {
-        auto M = std::array<Uint32Vector_t<Lanes>, 16>{};
-        for (auto lane = 0U; lane < Lanes; ++lane)
+        auto state = State{};
+        for (auto i = 0; i < 4; ++i)
         {
-            auto& mp = messageProgresses[lane];
-            if (!mp.inProgress && !mp.skip)
+            state[i] = Vec{} + initialState[i];
+        }
+        return state;
+    }();
+
+    constexpr static auto md5Round(Chunk& M, State& state)
+    {
+        auto& a0 = state[0];
+        auto& b0 = state[1];
+        auto& c0 = state[2];
+        auto& d0 = state[3];
+        auto A = a0;
+        auto B = b0;
+        auto C = c0;
+        auto D = d0;
+        for (auto i = 0; i < 64; ++i)
+        {
+            auto F = Vec{};
+            auto g = uint32_t{};
+            if (i < 16)
             {
+                F = (B & C) | (~B & D);
+                g = i;
+            }
+            else if (i < 32)
+            {
+                F = (D & B) | (~D & C);
+                g = (5 * i + 1) % 16;
+            }
+            else if (i < 48)
+            {
+                F = B ^ C ^ D;
+                g = (3 * i + 5) % 16;
+            }
+            else
+            {
+                F = C ^ (B | ~D);
+                g = (7 * i) % 16;
+            }
+            F = F + A + K[i] + M[g];
+            A = D;
+            D = C;
+            C = B;
+            B = B + leftrotate(F, s[i]);
+        }
+        a0 = a0 + A;
+        b0 = b0 + B;
+        c0 = c0 + C;
+        d0 = d0 + D;
+    }
+
+    constexpr static auto nibblesToChars(Vec v)
+    {
+        auto letters = ((v + 0x06060606U) & 0x10101010U) >> 4;
+        return v + 0x30303030U + letters * 39;
+    }
+
+    constexpr static auto lowChars(Vec v)
+    {
+        auto nibbles = (v & 0xF) << 8 | (v & 0xF0) >> 4 | (v & 0xF00) << 16 | (v & 0xF000) << 4;
+        return nibblesToChars(nibbles);
+    }
+
+    constexpr static auto highChars(Vec v)
+    {
+        return lowChars(v >> 16);
+    }
+
+    constexpr static auto stateHex(const State& state)
+    {
+        auto ret = StateHex{};
+        for (auto i = 0UZ; i < 4UZ; ++i)
+        {
+            ret[2 * i] = lowChars(state[i]);
+            ret[2 * i + 1] = highChars(state[i]);
+        }
+        return ret;
+    }
+
+    static auto loadSingleBlock(std::string_view v, Chunk& M, size_t lane)
+    {
+        const auto origSize = v.size();
+        assert(v.size() < MaxSingleBlockBytes);
+        auto i = 0U;
+        for (; i < origSize / 4; ++i)
+        {
+            uint32_t x{};
+            std::memcpy(&x, v.data(), 4);
+            v = v.substr(4);
+            M[i][lane] = x;
+        }
+        M[i][lane] = partialBytesAnd1Pad(v);
+        M[14][lane] = (origSize * CHAR_BIT) & 0xFFFFFFFF;
+        M[15][lane] = (origSize * CHAR_BIT) >> 32;
+    }
+
+    template <size_t size>
+        requires(size < MaxSingleBlockBytes)
+    static auto loadSingleBlockSized(std::string_view v, Chunk& M, size_t lane)
+    {
+        assert(v.size() == size);
+        auto i = 0U;
+        for (; i < size / 4; ++i)
+        {
+            uint32_t x{};
+            std::memcpy(&x, v.data(), 4);
+            v = v.substr(4);
+            M[i][lane] = x;
+        }
+        M[i][lane] = partialBytesAnd1Pad(v);
+        M[14][lane] = (size * CHAR_BIT) & 0xFFFFFFFF;
+        M[15][lane] = (size * CHAR_BIT) >> 32;
+    }
+
+    template <size_t Len, typename Out, size_t OutLen>
+        requires(OutLen * sizeof(Out) == Len * sizeof(uint32_t))
+    static auto writeLane(const std::array<Vec, Len>& src, size_t lane, std::array<Out, OutLen>& dst)
+    {
+        for (auto i = 0U; i < src.size(); ++i)
+        {
+            auto x = src[i][lane];
+            std::memcpy(&dst[i * sizeof(uint32_t) / sizeof(Out)], &x, sizeof(uint32_t));
+        }
+    }
+
+    template <typename Out>
+        requires(std::same_as<Out, Digest> || std::same_as<Out, DigestHex>)
+    static auto md5SingleBlocks(std::span<std::string_view> messages, std::span<Out> out)
+    {
+        if (out.size() < messages.size())
+        {
+            throw std::invalid_argument{"Out span smaller than input span"};
+        }
+        auto M = Chunk{};
+        auto state = State{};
+        while (!messages.empty())
+        {
+            state = initialStateBroadcast;
+            for (auto lane = 0U; lane < std::min(messages.size(), Lanes); ++lane)
+            {
+                loadSingleBlock(messages[lane], M, lane);
+            }
+            md5Round(M, state);
+            if constexpr (std::same_as<Out, Digest>)
+            {
+                for (auto lane = 0U; lane < std::min(messages.size(), Lanes); ++lane)
+                {
+                    writeLane(state, lane, out[lane]);
+                }
+            }
+            else
+            {
+                auto hexes = stateHex(state);
+                for (auto lane = 0U; lane < std::min(messages.size(), Lanes); ++lane)
+                {
+                    writeLane(hexes, lane, out[lane]);
+                }
+            }
+            messages = messages.subspan(Lanes);
+            out = out.subspan(Lanes);
+        }
+    }
+
+    static auto md5(std::span<std::string_view> messages, std::span<Digest> out = {})
+    {
+        constexpr auto BlockLength = 16;
+        auto state = State{};
+        auto ret = std::vector<Digest>{};
+        if (!out.empty() && out.size() < messages.size())
+        {
+
+            throw std::invalid_argument{"Out span smaller than input span"};
+        }
+        if (out.empty())
+        {
+            ret.resize(messages.size());
+            out = ret;
+        }
+        auto nextIndex = 0U;
+        std::array<MessageProgress, Lanes> messageProgresses{};
+        auto active = Lanes;
+        while (active)
+        {
+            auto M = Chunk{};
+            for (auto lane = 0U; lane < Lanes; ++lane)
+            {
+                auto& mp = messageProgresses[lane];
+                if (!mp.inProgress && !mp.skip)
+                {
+                    if (nextIndex >= messages.size())
+                    {
+                        mp.skip = true;
+                        --active;
+                        continue;
+                    }
+                    mp = {};
+                    mp.inProgress = true;
+                    mp.index = nextIndex;
+                    mp.message = messages[nextIndex];
+                    mp.originalSize = mp.message.size() * CHAR_BIT;
+                    for (auto i = 0; i < 4; ++i)
+                    {
+                        state[i][lane] = initialState[i];
+                    }
+                    ++nextIndex;
+                }
+                for (auto i = 0; i < BlockLength; ++i)
+                {
+                    if (mp.message.size() >= sizeof(uint32_t))
+                    {
+                        uint32_t x{};
+                        std::memcpy(&x, mp.message.data(), sizeof(uint32_t));
+                        M[i][lane] = x;
+                        mp.message = mp.message.substr(sizeof(uint32_t));
+                        mp.needsPadding = mp.message.empty();
+                    }
+                    else if (!mp.message.empty())
+                    {
+                        auto x = partialBytesAnd1Pad(mp.message);
+                        M[i][lane] = x;
+                        mp.message = {};
+                    }
+                    else if (mp.needsPadding)
+                    {
+                        M[i][lane] = 0x80;
+                        mp.needsPadding = false;
+                    }
+                    else if (mp.inProgress && i + 1 < BlockLength)
+                    {
+                        M[BlockLength - 2][lane] = mp.originalSize & 0xFFFFFFFF;
+                        M[BlockLength - 1][lane] = mp.originalSize >> 32;
+                        mp.inProgress = false;
+                        break;
+                    }
+                }
+            }
+            md5Round(M, state);
+            for (auto lane = 0U; lane < Lanes; ++lane)
+            {
+                auto& mp = messageProgresses[lane];
+                if (mp.inProgress || mp.skip)
+                {
+                    continue;
+                }
+                for (auto i = 0; i < 4; ++i)
+                {
+                    auto x = state[i][lane];
+                    std::memcpy(&out[mp.index][i * sizeof(uint32_t)], &x, sizeof(uint32_t));
+                }
                 if (nextIndex >= messages.size())
                 {
                     mp.skip = true;
                     --active;
-                    continue;
-                }
-                mp = {};
-                mp.inProgress = true;
-                mp.index = nextIndex;
-                mp.message = messages[nextIndex];
-                mp.originalSize = mp.message.size() * CHAR_BIT;
-                state[0][lane] = a0;
-                state[1][lane] = b0;
-                state[2][lane] = c0;
-                state[3][lane] = d0;
-                ++nextIndex;
-            }
-            for (auto i = 0; i < BlockLength; ++i)
-            {
-                if (mp.message.size() >= sizeof(uint32_t))
-                {
-                    uint32_t x{};
-                    std::memcpy(&x, mp.message.data(), sizeof(uint32_t));
-                    M[i][lane] = x;
-                    mp.message = mp.message.substr(sizeof(uint32_t));
-                    mp.needsPadding = mp.message.empty();
-                }
-                else if (!mp.message.empty())
-                {
-                    uint32_t x{};
-                    // measured faster than memcpy with runtime size
-                    x |= static_cast<uint8_t>(mp.message[0]) |
-                         (mp.message.size() > 1 ? (static_cast<uint8_t>(mp.message[1]) << CHAR_BIT) : 0) |
-                         (mp.message.size() > 2 ? (static_cast<uint8_t>(mp.message[2]) << CHAR_BIT * 2) : 0);
-                    x |= 0x80 << (mp.message.size() * CHAR_BIT);
-                    M[i][lane] = x;
-                    mp.message = {};
-                }
-                else if (mp.needsPadding)
-                {
-                    M[i][lane] = 0x80;
-                    mp.needsPadding = false;
-                }
-                else if (mp.inProgress && i + 1 < BlockLength)
-                {
-                    M[BlockLength - 2][lane] = mp.originalSize & 0xFFFFFFFF;
-                    M[BlockLength - 1][lane] = mp.originalSize >> 32;
-                    mp.inProgress = false;
-                    break;
                 }
             }
         }
-        md5Round<Lanes>(M, state);
-        for (auto lane = 0U; lane < Lanes; ++lane)
-        {
-            auto& mp = messageProgresses[lane];
-            if (mp.inProgress || mp.skip)
-            {
-                continue;
-            }
-            for (auto i = 0; i < 4; ++i)
-            {
-                auto x = state[i][lane];
-                std::memcpy(&out[mp.index][i * sizeof(uint32_t)], &x, sizeof(uint32_t));
-            }
-            if (nextIndex >= messages.size())
-            {
-                mp.skip = true;
-                --active;
-            }
-        }
+        return ret;
     }
-    return ret;
+};
+} // namespace
+
+template <size_t Lanes = 16> auto md5SingleBlocks(std::span<std::string_view> messages, std::span<DigestHex> out)
+{
+    return SimdMd5<Lanes>::md5SingleBlocks(messages, out);
 }
+template <size_t Lanes = 16> auto md5SingleBlocks(std::span<std::string_view> messages, std::span<Digest> out)
+{
+    return SimdMd5<Lanes>::md5SingleBlocks(messages, out);
+}
+
 // NOLINTEND(*-magic-numbers,*-naming)
 } // namespace aoc
