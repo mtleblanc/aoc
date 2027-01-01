@@ -16,7 +16,7 @@ using Solution = Solution_t<Y, D>;
 namespace
 {
 // NOLINTNEXTLINE(*-magic-numbers)
-using Md5Digest = std::array<uint8_t, 32>;
+using Md5Digest = std::array<uint8_t, 16>;
 
 template <int N> bool hasStartingZeros(const Md5Digest& md5)
 {
@@ -34,19 +34,39 @@ template <int N> bool hasStartingZeros(const Md5Digest& md5)
 
 template <int N> std::optional<long> mineSlice(const std::string& prefix, ssize_t from, ssize_t count)
 {
-    auto appendN = [&prefix](auto n) { return prefix + std::to_string(n); };
-
     constexpr auto Stride = 16;
+    auto maxChars = 0;
+    auto n = from + count;
+    while (n)
+    {
+        // NOLINTNEXTLINE
+        n /= 10;
+        ++maxChars;
+    }
+    auto strings = std::array<std::string, Stride>{};
+    auto hashes = std::array<Md5Digest, Stride>{};
+    strings.fill(prefix);
+    for (auto [i, str] : strings | vw::enumerate)
+    {
+        str.append(maxChars, 0);
+    }
+    auto stringViews = std::array<std::string_view, Stride>{};
+    for (auto i = 0; i < Stride; ++i)
+    {
+        stringViews[i] = strings[i];
+    }
     for (auto n = from; n < from + count; n += Stride)
     {
-        auto strings = std::array<std::string, Stride>{};
-        rg::copy(vw::iota(n, n + Stride) | vw::transform(appendN), strings.begin());
-        auto stringViews = std::array<std::string_view, Stride>{};
-        for (auto i = 0; i < Stride; ++i)
+        for (auto [i, str] : strings | vw::enumerate)
         {
-            stringViews[i] = strings[i];
+            auto res = std::to_chars(&str[prefix.size()], std::next(str.data(), isize(str)), n + i);
+            if (res.ec != std::errc{})
+            {
+                throw std::logic_error{"std::to_chars failed"};
+            }
+            stringViews[i] = {str.data(), res.ptr};
         }
-        auto hashes = md5<Stride>(stringViews);
+        md5<Stride>(stringViews, hashes);
         auto it = rg::find_if(hashes, hasStartingZeros<N>);
         if (it != hashes.end())
         {

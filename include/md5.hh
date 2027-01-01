@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <cstring>
 #include <span>
+#include <stdexcept>
 #include <string_view>
 #include <vector>
 namespace aoc
@@ -109,15 +110,25 @@ struct MessageProgress
     size_t index{};
     size_t originalSize{};
     bool inProgress{};
-    bool addedPadding{};
+    bool needsPadding{};
     bool skip{};
 };
 
-template <size_t Lanes = 16> auto md5(std::span<std::string_view> messages)
+template <size_t Lanes = 16> auto md5(std::span<std::string_view> messages, std::span<std::array<uint8_t, 16>> out = {})
 {
     constexpr auto BlockLength = 16;
     auto state = std::array<Uint32Vector_t<Lanes>, 4>{a0, b0, c0, d0};
-    auto ret = std::vector<std::array<uint8_t, 32>>(messages.size());
+    auto ret = std::vector<std::array<uint8_t, 16>>{};
+    if (!out.empty() && out.size() < messages.size())
+    {
+
+        throw std::invalid_argument{"Out span smaller than input span"};
+    }
+    if (out.empty())
+    {
+        ret.resize(messages.size());
+        out = ret;
+    }
     auto nextIndex = 0U;
     std::array<MessageProgress, Lanes> messageProgresses{};
     auto active = Lanes;
@@ -154,20 +165,23 @@ template <size_t Lanes = 16> auto md5(std::span<std::string_view> messages)
                     std::memcpy(&x, mp.message.data(), sizeof(uint32_t));
                     M[i][lane] = x;
                     mp.message = mp.message.substr(sizeof(uint32_t));
+                    mp.needsPadding = mp.message.empty();
                 }
                 else if (!mp.message.empty())
                 {
                     uint32_t x{};
-                    std::memcpy(&x, mp.message.data(), mp.message.size());
+                    // measured faster than memcpy with runtime size
+                    x |= static_cast<uint8_t>(mp.message[0]) |
+                         (mp.message.size() > 1 ? (static_cast<uint8_t>(mp.message[1]) << CHAR_BIT) : 0) |
+                         (mp.message.size() > 2 ? (static_cast<uint8_t>(mp.message[2]) << CHAR_BIT * 2) : 0);
                     x |= 0x80 << (mp.message.size() * CHAR_BIT);
-                    mp.addedPadding = true;
                     M[i][lane] = x;
                     mp.message = {};
                 }
-                else if (!mp.addedPadding)
+                else if (mp.needsPadding)
                 {
                     M[i][lane] = 0x80;
-                    mp.addedPadding = true;
+                    mp.needsPadding = false;
                 }
                 else if (mp.inProgress && i + 1 < BlockLength)
                 {
@@ -189,7 +203,7 @@ template <size_t Lanes = 16> auto md5(std::span<std::string_view> messages)
             for (auto i = 0; i < 4; ++i)
             {
                 auto x = state[i][lane];
-                std::memcpy(&ret[mp.index][i * sizeof(uint32_t)], &x, sizeof(uint32_t));
+                std::memcpy(&out[mp.index][i * sizeof(uint32_t)], &x, sizeof(uint32_t));
             }
             if (nextIndex >= messages.size())
             {
