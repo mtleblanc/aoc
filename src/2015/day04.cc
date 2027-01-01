@@ -34,46 +34,12 @@ template <int N> bool hasStartingZeros(const Md5Digest& md5)
 
 template <int N> std::optional<long> mineSlice(const std::string& prefix, ssize_t from, ssize_t count)
 {
-    constexpr auto Stride = 16;
-    auto maxChars = 0;
-    auto n = from + count;
-    while (n)
+    auto matches = md5Mine(prefix, from, count, [](const auto& digest) { return hasStartingZeros<N>(digest); });
+    if (matches.empty())
     {
-        // NOLINTNEXTLINE
-        n /= 10;
-        ++maxChars;
+        return {};
     }
-    auto strings = std::array<std::string, Stride>{};
-    auto hashes = std::array<Md5Digest, Stride>{};
-    strings.fill(prefix);
-    for (auto [i, str] : strings | vw::enumerate)
-    {
-        str.append(maxChars, 0);
-    }
-    auto stringViews = std::array<std::string_view, Stride>{};
-    for (auto i = 0; i < Stride; ++i)
-    {
-        stringViews[i] = strings[i];
-    }
-    for (auto n = from; n < from + count; n += Stride)
-    {
-        for (auto [i, str] : strings | vw::enumerate)
-        {
-            auto res = std::to_chars(&str[prefix.size()], std::next(str.data(), isize(str)), n + i);
-            if (res.ec != std::errc{})
-            {
-                throw std::logic_error{"std::to_chars failed"};
-            }
-            stringViews[i] = {str.data(), res.ptr};
-        }
-        md5SingleBlocks<Stride>(stringViews, hashes);
-        auto it = rg::find_if(hashes, hasStartingZeros<N>);
-        if (it != hashes.end())
-        {
-            return n + std::distance(hashes.begin(), it);
-        }
-    }
-    return {};
+    return std::get<0>(matches.front());
 }
 
 template <int N, int BlockSize>
