@@ -1,5 +1,5 @@
 #include "aoc.hh"
-#include "hash.hh"
+#include "md5.hh"
 #include "util.hh"
 #include <algorithm>
 #include <bitset>
@@ -20,59 +20,60 @@ using Solution = Solution_t<Y, D>;
 
 namespace
 {
-template <int N> bool hasStartingZeros(const std::vector<uint8_t>& md5)
+// NOLINTNEXTLINE(*-magic-numbers)
+using Md5Digest = std::array<uint8_t, 16>;
+constexpr auto LeadingZeros = 5;
+
+bool hasStartingZeros(const Md5Digest& md5)
 {
-    if constexpr (N % 2 == 1)
+    if constexpr (LeadingZeros % 2 == 1)
     {
-        constexpr auto FIRST_DIGIT = 0xF0;
-        if (md5[N / 2] & FIRST_DIGIT)
+        constexpr auto HighBits = 0xF0U;
+        if (md5[LeadingZeros / 2] & HighBits)
         {
             return false;
         }
     }
-    auto view = md5 | std::views::take(N / 2);
-    return std::ranges::all_of(view, [](auto c) { return c == 0; });
+    auto view = md5 | vw::take(LeadingZeros / 2);
+    return rg::all_of(view, [](auto c) { return c == 0; });
 }
 
-template <int LEADING_ZEROS> Solution crack(const std::string& prefix)
+Solution crack(const std::string& prefix)
 {
-    auto hasher = Hash::Hasher::md5Hasher();
-    auto appendN = [&prefix](auto n) { return prefix + std::to_string(n); };
+    constexpr auto ChunkSize = 10240;
+    constexpr int PasswordLen = 8;
+    constexpr int Base = 16;
+    constexpr auto nextDigits = [](auto& p) -> std::pair<int, int>
     {
-        using namespace std::views;
-        [[maybe_unused]] constexpr auto SECOND_DIGIT = 0x0F;
-        [[maybe_unused]] constexpr int PASSWORD_LENGTH = 8;
-        [[maybe_unused]] constexpr int BASE = 16;
-        auto view =
-            iota(0) | transform(appendN) | transform([&hasher](const std::string& s) { return hasher(s); }) |
-            filter(hasStartingZeros<LEADING_ZEROS>) |
-            transform(
-                [](auto md5) -> std::pair<int, int>
-                { return std::make_pair(md5[LEADING_ZEROS / 2] & SECOND_DIGIT, md5[LEADING_ZEROS / 2 + 1] >> 4); });
-        std::bitset<PASSWORD_LENGTH> seen;
-        unsigned part1{};
-        unsigned part2{};
-        for (int i{}; auto [d1, d2] : view)
+        constexpr auto LowBits = 0x0FU;
+        auto& [n, md5] = p;
+        return std::make_pair(md5[LeadingZeros / 2] & LowBits, md5[LeadingZeros / 2 + 1] >> 4);
+    };
+
+    std::bitset<PasswordLen> seen;
+    unsigned part1{};
+    unsigned part2{};
+    auto i = 0;
+
+    for (auto n = 0L; !seen.all(); n += ChunkSize)
+    {
+        for (auto [d1, d2] : md5Mine(prefix, n, ChunkSize, [](const auto& md5) { return hasStartingZeros(md5); }) |
+                                 vw::transform(nextDigits))
         {
-            if (i++ < PASSWORD_LENGTH)
+            if (i++ < PasswordLen)
             {
-                part1 = part1 * BASE + d1;
+                part1 = part1 * Base + d1;
             }
 
-            if (d1 < PASSWORD_LENGTH && !seen[d1])
+            if (d1 < PasswordLen && !seen[d1])
             {
                 seen.set(d1);
                 // d1 = 0 means shift 7 nibbles, d1 = 7 means shift 0
-                part2 |= d2 << ((PASSWORD_LENGTH - 1 - d1) * 4);
-            }
-
-            if (seen.all())
-            {
-                break;
+                part2 |= d2 << ((PasswordLen - 1 - d1) * 4);
             }
         }
-        return {toHex(part1), toHex(part2)};
     }
+    return {toHex(part1), toHex(part2)};
 }
 } // namespace
 
@@ -80,7 +81,6 @@ template <> Solution solve<Y, D>(std::istream& input)
 {
     std::string seed;
     input >> seed;
-    constexpr auto ZEROS = 5;
-    return crack<ZEROS>(seed);
+    return crack(seed);
 }
 } // namespace aoc
